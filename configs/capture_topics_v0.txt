@@ -1,16 +1,10 @@
 # Capture Hardware v0 default ROS 2 topics.
 #
-# Keep this list concrete. Add or remove lines to match the first hardware kit.
-# Lines beginning with # are ignored by scripts/record_capture_v0.sh.
+# The current default is Mid-360S-first. Add GNSS topics after LiDAR recording is
+# stable. Lines beginning with # are ignored by scripts/record_capture_v0.sh.
 
-/locabox/sensors/gnss/fix
-/locabox/sensors/gnss/vel
-/locabox/sensors/imu
 /locabox/sensors/lidar/points
-/locabox/sensors/camera/front/image
-/locabox/sensors/camera/front/camera_info
-/locabox/sync/pps
+/locabox/sensors/lidar/imu
 /diagnostics
 /tf
 /tf_static
-

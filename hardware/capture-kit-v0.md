@@ -29,38 +29,54 @@ Use `hardware/bom-v0.md` to record the actual parts in the first kit.
 - polished operator UI
 - autonomous live localization appliance behavior
 
+## Budget v0 Decision
+
+The first physical build is Mid-360S first.
+
+```text
+v0.1:
+  Livox Mid-360S -> Ethernet -> laptop/mini PC -> rosbag2
+
+v0.2:
+  ZED-F9P -> USB/UART -> laptop/mini PC
+  GNSS antenna -> ZED-F9P
+```
+
+Defer Jetson, standalone IMU, camera, CAN-FD, and sealed enclosure until the
+LiDAR capture and timing audit loop works.
+
 ## Minimal Hardware
 
 Baseline parts:
 
 | Part | Requirement |
 | --- | --- |
-| Compute | Jetson Orin-class computer or equivalent x86 edge computer |
-| Storage | NVMe SSD sized for raw LiDAR and camera recording |
-| GNSS | receiver with PPS output and raw fix data |
-| IMU | rigidly mounted IMU with documented frame convention |
-| LiDAR | Ethernet LiDAR with timestamp documentation |
-| Camera | optional, preferably hardware-trigger capable |
+| Compute | existing laptop or mini PC first |
+| Storage | SSD/NVMe sized for LiDAR rosbag recording |
+| GNSS | ZED-F9P class receiver, added in v0.2 |
+| IMU | Mid-360S internal IMU first, standalone IMU deferred |
+| LiDAR | Livox Mid-360S |
+| Camera | deferred |
 | Network | dedicated Ethernet path for LiDAR |
-| Power | stable DC input with safe shutdown path |
-| Time | PPS and/or PTP path recorded as diagnostics |
+| Power | stable power for LiDAR and recorder |
+| Time | LiDAR timestamp mode first, GNSS/PPS in v0.2 |
 | Mounting | rigid sensor mounting with measurable extrinsics |
 | Thermal | sustained recording without throttling |
 
 ## Recommended v0 Topology
 
 ```text
-GNSS antenna
-    |
-GNSS receiver ---- PPS ----+
-    |                      |
-    +---- serial/USB ------+
-                           |
-IMU -----------------------+---- compute ---- NVMe rosbag storage
-                           |
-LiDAR --- Ethernet --------+
-                           |
-Camera -- USB/GMSL/Eth ----+
+v0.1:
+
+Livox Mid-360S --- Ethernet --- laptop/mini PC --- rosbag2
+        |
+        +--- power
+
+v0.2:
+
+GNSS antenna --- ZED-F9P --- USB/UART --- laptop/mini PC
+                     |
+                     +--- optional PPS diagnostics
 ```
 
 ## Capture Requirements
@@ -82,12 +98,11 @@ The v0 kit must make these facts visible:
 
 Before recording:
 
-- verify GNSS antenna connection
-- verify IMU rigid mounting
+- verify Mid-360S power
 - verify LiDAR Ethernet link speed
 - verify storage free space
 - verify system time and timezone
-- verify PPS/PTP status when available
+- verify GNSS antenna and PPS/PTP status when using v0.2
 - record sensor configuration
 - record vehicle or robot mounting notes
 
@@ -138,11 +153,13 @@ Use off-the-shelf hardware first. Do not design a PCB until repeated field
 captures show exactly which timing, power, I/O, or mechanical problem requires
 custom hardware.
 
+The first purchase target is Livox Mid-360S. Use an existing laptop or mini PC as
+the recorder. Add ZED-F9P after LiDAR capture is stable.
+
 ## Open Questions
 
-- Which GNSS receiver is the first target?
-- Which IMU is the first target?
-- Which LiDAR model is the first target?
-- Is Jetson Orin the recorder, or should early capture use x86 for easier I/O?
-- Is PPS wired only to GNSS/IMU, or also into the compute platform?
-- Is camera capture part of v0 or deferred to v0.2?
+- Which exact Mid-360S driver and ROS 2 branch should be used?
+- What topic names does the driver expose by default?
+- What timestamp mode should be used in v0.1?
+- Which ZED-F9P development board is easiest to source?
+- How should PPS be observed in v0.2 without custom hardware?

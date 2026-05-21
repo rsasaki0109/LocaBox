@@ -1,0 +1,11 @@
+# Mid-360S-first Capture Hardware v0 topics.
+#
+# This file is intentionally LiDAR-first. Add GNSS topics after v0.1 recording
+# works reliably.
+
+/locabox/sensors/lidar/points
+/locabox/sensors/lidar/imu
+/diagnostics
+/tf
+/tf_static
+

@@ -148,3 +148,27 @@ Rejected alternatives:
 
 Tradeoff:
 Tooling can progress, but product confidence still requires real sensor data.
+
+## D-0009: Budget hardware starts Mid-360S first
+
+Decision:
+Budget Capture Hardware v0 starts with Livox Mid-360S and an existing laptop or
+mini PC. ZED-F9P GNSS is the next addition. Jetson, standalone IMU, camera,
+CAN-FD, and enclosure are deferred.
+
+Reason:
+The fastest low-cost path to real LocaBox evidence is a stable 3D LiDAR rosbag.
+Mid-360S gives the project mapping data without forcing early embedded compute,
+high-end IMU, camera timing, or enclosure work.
+
+Rejected alternatives:
+
+- buy Jetson before the sensor data loop works
+- buy a high-end standalone IMU before LiDAR/GNSS baselines exist
+- include camera in the first hardware build
+- start with a sealed appliance enclosure
+
+Tradeoff:
+The first hardware loop is LiDAR-centric and will not prove full GNSS/IMU
+fusion. That is acceptable because stable real LiDAR bags unlock mapping and
+timing work immediately.

@@ -25,9 +25,11 @@ Deliverables:
 
 - compute, GNSS, IMU, LiDAR, storage, power, and mounting notes
 - `hardware/bom-v0.md`
+- `hardware/mid360s-bringup.md`
 - PPS/PTP wiring assumption
 - sensor frame and extrinsic assumptions
 - field recording checklist
+- `configs/capture_topics_mid360s_v0.txt`
 - `configs/capture_topics_v0.txt`
 - `scripts/check_capture_topics.sh`
 - `scripts/record_capture_v0.sh`
@@ -38,6 +40,7 @@ Deliverables:
 Exit criteria:
 
 - one real sensor setup can record a rosbag2 dataset
+- Mid-360S pointcloud topic is recorded first
 - hardware configuration is documented with the dataset
 - thermal, storage, and topic-rate health are observed during capture
 

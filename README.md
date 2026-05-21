@@ -58,8 +58,9 @@ and produce useful outputs:
 - benchmark artifacts for accuracy, availability, latency, timing, and resources
 - RViz-based visualization plus static benchmark reports
 
-Before that, LocaBox needs Capture Hardware v0: a practical recording kit for
-collecting reliable rosbag2 data from real sensors.
+Before that, LocaBox needs Capture Hardware v0. The budget path is Mid-360S
+first: record LiDAR bags with an existing laptop or mini PC, then add ZED-F9P
+GNSS after LiDAR capture is stable.
 
 ## Repository Layout
 
@@ -69,6 +70,7 @@ LocaBox/
   benchmarks/
     README.md
   configs/
+    capture_topics_mid360s_v0.txt
     capture_topics_v0.txt
   docs/
     architecture.md
@@ -81,6 +83,7 @@ LocaBox/
     bom-v0.md
     capture-kit-v0.md
     dataset-record-template.md
+    mid360s-bringup.md
   scripts/
     audit_rosbag_timing.py
     check_capture_topics.sh
@@ -139,19 +142,19 @@ python3 scripts/audit_rosbag_timing.py bags/dry-run-001 \
 Edit [configs/capture_topics_v0.txt](configs/capture_topics_v0.txt) to match
 the actual sensor drivers and topic names.
 
+For the Mid-360S-first path, see
+[hardware/mid360s-bringup.md](hardware/mid360s-bringup.md).
+
 ## Hardware Assumptions
 
 Initial target hardware:
 
-- NVIDIA Jetson Orin-class compute or equivalent x86 edge computer
-- GNSS receiver with PPS output
-- IMU with stable timestamping
-- Ethernet LiDAR
-- optional camera integration
-- PPS and/or PTP timing path
-- CAN-FD for robotics or vehicle integration
-- automotive power input with controlled shutdown
-- thermal design suitable for sustained recording and mapping
+- Livox Mid-360S
+- existing laptop or mini PC
+- stable LiDAR power and Ethernet
+- rigid mounting plate
+- ZED-F9P GNSS board as the next addition
+- Jetson, standalone IMU, camera, CAN-FD, and enclosure deferred
 
 LocaBox does not attempt to build a custom SoC. The differentiator is sensor
 synchronization, deployment reliability, thermal stability, and robotics
@@ -183,6 +186,7 @@ Important working documents:
 - [docs/no-hardware-workflow.md](docs/no-hardware-workflow.md): synthetic dry run path
 - [docs/roadmap.md](docs/roadmap.md): implementation milestones
 - [hardware/capture-kit-v0.md](hardware/capture-kit-v0.md): first recording kit plan
+- [hardware/mid360s-bringup.md](hardware/mid360s-bringup.md): Mid-360S bringup plan
 - [benchmarks/README.md](benchmarks/README.md): benchmark methodology
 
 ## Roadmap
@@ -190,14 +194,13 @@ Important working documents:
 Near-term milestones:
 
 1. Validate the no-hardware dry run.
-2. Assemble Capture Hardware v0.
-3. Record a real rosbag and audit timing.
-4. Produce GNSS/IMU baseline localization.
-5. Generate a LiDAR pointcloud map.
-6. Localize against the generated map.
-7. Publish ROS 2 outputs and diagnostics.
+2. Bring up Mid-360S with an existing laptop or mini PC.
+3. Record a real LiDAR rosbag and audit timing.
+4. Generate a LiDAR pointcloud map.
+5. Add ZED-F9P GNSS.
+6. Compare GNSS trajectory with LiDAR odometry.
+7. Localize against the generated map.
 8. Package a repeatable edge deployment path.
 
 The long-term goal is a robust localization + mapping appliance for real-world
 robotics deployment.
-

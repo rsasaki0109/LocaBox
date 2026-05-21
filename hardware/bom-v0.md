@@ -1,147 +1,218 @@
-# Capture Hardware v0 BOM Template
+# Budget Capture Hardware v0 BOM
 
-This is a bill-of-materials template, not a final approved parts list. Fill it
-with the actual first kit parts before recording field data.
+This BOM defines the low-cost first physical target for LocaBox.
 
-Avoid custom hardware in v0 unless a field capture failure proves it is needed.
+The goal is not to buy every ideal sensor. The goal is to get real LiDAR bags
+quickly, keep the system observable, and add GNSS only after LiDAR capture works.
+
+## Purchase Priority
+
+| Priority | Item | Decision |
+| --- | --- | --- |
+| Must buy | Livox Mid-360S | first real sensor target |
+| Use existing | laptop or mini PC | recorder and development machine |
+| Must have | Ethernet cable and power wiring | Mid-360S bringup |
+| Must have | rigid mount plate | stable LiDAR geometry |
+| Next buy | ZED-F9P GNSS board | GNSS/PPS and RTK experiments |
+| Next buy | GNSS antenna | required with ZED-F9P |
+| Defer | Jetson Orin | appliance deployment phase |
+| Defer | standalone IMU | add after LiDAR/GNSS baseline |
+| Defer | camera | add after bandwidth and timing are stable |
+| Defer | sealed enclosure | add after field workflow is known |
+
+## v0.1: LiDAR-only Capture
+
+Use this first.
+
+```text
+Livox Mid-360S -> Ethernet -> laptop/mini PC -> rosbag2
+```
+
+Purpose:
+
+- prove Mid-360S driver bringup
+- record LiDAR rosbag
+- audit storage timestamps
+- run first LiDAR mapping experiments
+- learn power, cable, mount, and thermal issues
+
+Expected topics:
+
+- `/locabox/sensors/lidar/points`
+- `/locabox/sensors/lidar/imu`
+- `/diagnostics`
+- `/tf`
+- `/tf_static`
+
+## v0.2: Add GNSS
+
+Add this after v0.1 records stable LiDAR bags.
+
+```text
+ZED-F9P -> USB/UART -> laptop/mini PC
+GNSS antenna -> ZED-F9P
+optional PPS observation -> diagnostics
+```
+
+Purpose:
+
+- add GNSS fix topic
+- add GNSS velocity when available
+- compare GNSS trajectory with LiDAR odometry
+- start timestamp and PPS experiments
+- prepare GNSS/LiDAR benchmark routes
+
+Expected additional topics:
+
+- `/locabox/sensors/gnss/fix`
+- `/locabox/sensors/gnss/vel`
+- `/locabox/sync/pps`
 
 ## Compute
 
-- Selected part:
-- Reason:
-- OS image:
-- ROS 2 distro:
-- Power input:
-- Notes:
+Selected part:
+
+- use existing laptop or mini PC first
+
+Reason:
+
+- lowest cost
+- easiest ROS 2 development
+- easier storage and network debugging than early embedded bringup
 
 Requirements:
 
-- enough CPU for drivers and rosbag recording
-- enough I/O for LiDAR, GNSS, IMU, and optional camera
-- NVMe or equivalent high-write storage
-- thermal behavior observable during recording
+- wired Ethernet for LiDAR, preferably dedicated
+- enough storage for rosbag2
+- Ubuntu + ROS 2 environment
+- observable CPU, memory, storage, and temperature
 
-## Storage
+Defer:
 
-- Selected part:
-- Capacity:
-- Interface:
-- Filesystem:
-- Sustained write test result:
-- Notes:
-
-Requirements:
-
-- sustained write rate above expected sensor load
-- enough capacity for raw LiDAR and camera captures
-- clear offload procedure
-
-## GNSS
-
-- Selected receiver:
-- Firmware:
-- Antenna:
-- PPS output:
-- Data interface:
-- ROS 2 driver:
-- Notes:
-
-Requirements:
-
-- PPS available
-- fix quality visible
-- raw status or covariance visible
-- antenna mounting documented
-
-## IMU
-
-- Selected part:
-- Firmware:
-- Interface:
-- ROS 2 driver:
-- Timestamp source:
-- Mounting:
-- Notes:
-
-Requirements:
-
-- rigid mounting
-- documented axis convention
-- stable rate
-- saturation status or diagnostics when available
+- Jetson Orin Nano Super or Orin NX until the data loop is working
 
 ## LiDAR
 
-- Selected part:
-- Firmware:
-- Interface:
-- ROS 2 driver:
-- Timestamp source:
-- Mounting:
-- Notes:
+Selected part:
 
-Requirements:
+- Livox Mid-360S
 
-- dedicated Ethernet path
-- packet loss visibility when available
-- stable point rate
-- extrinsic assumptions documented
+Reason:
+
+- affordable 360 degree 3D LiDAR
+- Ethernet interface
+- suitable for mobile robot mapping experiments
+- small enough for a simple open-plate capture kit
+
+Bringup notes to record:
+
+- firmware version
+- driver version
+- IP address
+- point topic name
+- internal IMU topic name if exposed
+- timestamp mode
+- packet loss or driver diagnostics
+
+## GNSS
+
+Selected part:
+
+- ZED-F9P board, preferably a development board with USB/UART access
+
+Reason:
+
+- common RTK GNSS module
+- useful for GNSS/PPS experiments
+- affordable compared with integrated GNSS/INS systems
+
+Defer until:
+
+- Mid-360S rosbag recording is stable
+
+Required accessories:
+
+- GNSS antenna
+- antenna cable
+- mounting point with sky visibility
+- USB/UART connection
+
+## IMU
+
+Selected part:
+
+- use Mid-360S internal IMU first if exposed by the driver
+
+Reason:
+
+- avoids buying a weak standalone IMU too early
+- enough to start LiDAR capture and basic motion diagnostics
+
+Defer:
+
+- Xsens MTi-630 or similar until LiDAR/GNSS benchmark evidence shows the need
 
 ## Camera
 
-- Selected part:
-- Interface:
-- ROS 2 driver:
-- Trigger:
-- Timestamp source:
-- Mounting:
-- Notes:
+Decision:
 
-Requirements:
+- defer camera from v0.1 and v0.2
 
-- optional for v0
-- include only if recording remains stable
-- hardware trigger preferred later
+Reason:
 
-## Timing
-
-- PPS wiring:
-- PTP wiring:
-- Compute time source:
-- Verification command:
-- Notes:
-
-Requirements:
-
-- timestamp provenance recorded per topic
-- PPS/PTP state observable
-- failure state visible in diagnostics or field notes
+- camera adds bandwidth, calibration, exposure, and timestamp complexity
+- first mapping loop should succeed with LiDAR and optional GNSS
 
 ## Power
 
-- Input source:
-- DC/DC converter:
-- Fuse:
-- Shutdown path:
-- Notes:
+v0.1 minimum:
 
-Requirements:
+- stable power supply for Mid-360S
+- laptop/mini PC power
+- cable strain relief
 
-- stable recording under load
-- brownout behavior understood
-- safe shutdown procedure
+Record:
+
+- power source
+- voltage
+- connector type
+- any brownout or reconnect behavior
 
 ## Mechanical
 
-- Mounting plate:
-- Sensor brackets:
-- Cable strain relief:
-- Weather protection:
-- Notes:
+v0.1 minimum:
 
-Requirements:
+- aluminum plate or rigid frame
+- Mid-360S bracket
+- cable strain relief
+- known LiDAR orientation relative to the plate
 
-- rigid sensor geometry
-- repeatable mounting
-- cable movement minimized
+Avoid:
+
+- sealed enclosure
+- hard-to-modify packaging
+- mounts that flex during movement
+
+## Estimated Purchase Set
+
+Buy first:
+
+- Livox Mid-360S
+- power cable or adapter for Mid-360S
+- Ethernet cable
+- aluminum plate or rigid mounting hardware
+
+Buy second:
+
+- ZED-F9P board
+- GNSS antenna
+- USB/UART cable if needed
+
+Do not buy yet:
+
+- Jetson
+- expensive IMU
+- camera
+- custom PCB
+- production enclosure
 
