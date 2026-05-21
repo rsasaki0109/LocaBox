@@ -1,0 +1,203 @@
+# LocaBox
+
+LocaBox is a localization + mapping appliance platform for real-world robotics.
+
+It aims to be a box that connects GNSS, LiDAR, cameras, and IMU, then produces
+robust pose, maps, timing diagnostics, and ROS 2 interfaces for deployment.
+
+LocaBox is not a single ROS 2 package, a benchmark-only research repository, or
+a simulator-only prototype. The target is a hardware + software system for
+operational robotics:
+
+- Localization ECU
+- Robotics edge computer
+- Mapping appliance
+- Multi-sensor fusion system
+- Spatial AI compute platform
+
+## Current Status
+
+This repository is in the early design and bringup phase.
+
+The immediate goal is not a full localization product. The immediate goal is to
+make the first real data loop work:
+
+```text
+capture sensors -> record rosbag -> audit timing -> benchmark -> improve
+```
+
+If physical hardware is not available, the repository includes a no-hardware dry
+run for validating timing and benchmark artifacts. Synthetic data is only for
+tooling validation; real localization and mapping work requires real sensor
+data.
+
+## Development Principle
+
+LocaBox follows an implementation-first workflow:
+
+```text
+experiment -> benchmark -> simplify -> converge
+```
+
+Avoid early giant abstractions, plugin systems, and architecture that exists only
+for imagined future use. Add structure when measured implementation pressure
+proves it is needed.
+
+## MVP Direction
+
+MVP v0.1 should prove that LocaBox can process recorded real-world sensor data
+and produce useful outputs:
+
+- rosbag replay workflow for GNSS, IMU, LiDAR, and optional camera data
+- timestamp and synchronization diagnostics
+- GNSS/IMU baseline pose estimation
+- LiDAR odometry or scan matching baseline
+- offline LiDAR map generation
+- localization against a generated pointcloud map
+- ROS 2 pose, odometry, map, TF, and diagnostics interfaces
+- benchmark artifacts for accuracy, availability, latency, timing, and resources
+- RViz-based visualization plus static benchmark reports
+
+Before that, LocaBox needs Capture Hardware v0: a practical recording kit for
+collecting reliable rosbag2 data from real sensors.
+
+## Repository Layout
+
+```text
+LocaBox/
+  README.md
+  benchmarks/
+    README.md
+  configs/
+    capture_topics_v0.txt
+  docs/
+    architecture.md
+    decisions.md
+    experiments.md
+    interfaces.md
+    no-hardware-workflow.md
+    roadmap.md
+  hardware/
+    bom-v0.md
+    capture-kit-v0.md
+    dataset-record-template.md
+  scripts/
+    audit_rosbag_timing.py
+    check_capture_topics.sh
+    create_synthetic_rosbag2.py
+    record_capture_v0.sh
+    run_no_hardware_dry_run.sh
+```
+
+Implementation directories such as `localization/`, `mapping/`, `ros2/`,
+`deployment/`, and `visualization/` should be added when actual working artifacts
+belong there.
+
+## Quick Start
+
+### No Hardware Available
+
+Run a synthetic timing dry run:
+
+```bash
+scripts/run_no_hardware_dry_run.sh --run-id synthetic-001 --duration 30
+```
+
+This creates:
+
+```text
+bags/synthetic-001/
+benchmarks/runs/synthetic-001/
+```
+
+This validates the timing-audit and benchmark artifact flow only. It does not
+validate sensor behavior, localization, mapping, or synchronization quality.
+
+### Capture Hardware Available
+
+Check expected ROS 2 topics:
+
+```bash
+scripts/check_capture_topics.sh
+```
+
+Record a short bag:
+
+```bash
+scripts/record_capture_v0.sh --run-id dry-run-001 --duration 60
+```
+
+Audit timing:
+
+```bash
+python3 scripts/audit_rosbag_timing.py bags/dry-run-001 \
+  --max-gap-ms 200 \
+  --json benchmarks/runs/dry-run-001/metrics.json \
+  --csv benchmarks/runs/dry-run-001/timing.csv
+```
+
+Edit [configs/capture_topics_v0.txt](configs/capture_topics_v0.txt) to match
+the actual sensor drivers and topic names.
+
+## Hardware Assumptions
+
+Initial target hardware:
+
+- NVIDIA Jetson Orin-class compute or equivalent x86 edge computer
+- GNSS receiver with PPS output
+- IMU with stable timestamping
+- Ethernet LiDAR
+- optional camera integration
+- PPS and/or PTP timing path
+- CAN-FD for robotics or vehicle integration
+- automotive power input with controlled shutdown
+- thermal design suitable for sustained recording and mapping
+
+LocaBox does not attempt to build a custom SoC. The differentiator is sensor
+synchronization, deployment reliability, thermal stability, and robotics
+operability.
+
+## Core Interfaces
+
+Initial ROS 2 interface details are documented in
+[docs/interfaces.md](docs/interfaces.md).
+
+Primary outputs:
+
+- `/locabox/pose`
+- `/locabox/odometry`
+- `/locabox/map/points`
+- `/locabox/map/submaps`
+- `/locabox/diagnostics`
+- `/tf`
+- `/tf_static`
+
+## Documentation
+
+Important working documents:
+
+- [docs/architecture.md](docs/architecture.md): current system assumptions
+- [docs/decisions.md](docs/decisions.md): decisions, rejected alternatives, tradeoffs
+- [docs/experiments.md](docs/experiments.md): benchmark log and failed ideas
+- [docs/interfaces.md](docs/interfaces.md): ROS 2 and artifact interfaces
+- [docs/no-hardware-workflow.md](docs/no-hardware-workflow.md): synthetic dry run path
+- [docs/roadmap.md](docs/roadmap.md): implementation milestones
+- [hardware/capture-kit-v0.md](hardware/capture-kit-v0.md): first recording kit plan
+- [benchmarks/README.md](benchmarks/README.md): benchmark methodology
+
+## Roadmap
+
+Near-term milestones:
+
+1. Validate the no-hardware dry run.
+2. Assemble Capture Hardware v0.
+3. Record a real rosbag and audit timing.
+4. Produce GNSS/IMU baseline localization.
+5. Generate a LiDAR pointcloud map.
+6. Localize against the generated map.
+7. Publish ROS 2 outputs and diagnostics.
+8. Package a repeatable edge deployment path.
+
+The long-term goal is a robust localization + mapping appliance for real-world
+robotics deployment.
+

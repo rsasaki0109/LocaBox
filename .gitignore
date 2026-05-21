@@ -1,0 +1,35 @@
+# ROS 2 / colcon
+build/
+install/
+log/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local environments
+.env
+.venv/
+venv/
+
+# Large robotics datasets and generated artifacts
+data/
+bags/
+artifacts/
+benchmarks/runs/
+maps/generated/
+*.bag
+*.db3
+*.mcap
+*.pcd
+*.ply
+*.las
+*.laz
+
+# System files
+.DS_Store
+Thumbs.db
+

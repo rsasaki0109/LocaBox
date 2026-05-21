@@ -1,0 +1,150 @@
+# Design Decisions
+
+This file records decisions, rejected alternatives, and tradeoffs.
+
+## D-0001: Implementation-first development
+
+Decision:
+Start with concrete pipelines and benchmark them before adding large abstractions.
+
+Reason:
+LocaBox needs to converge on real-world behavior. Generic architecture before
+measurement would slow down learning.
+
+Rejected alternatives:
+
+- large plugin system at repository start
+- generic sensor abstraction layer before real sensor integration
+- enterprise-style service decomposition
+
+Tradeoff:
+Some early code may be replaced after benchmarks reveal the correct shape.
+
+## D-0002: Algorithm MVP starts from rosbag replay
+
+Decision:
+The algorithm MVP starts with recorded data replay before full live deployment.
+Capture Hardware v0 is responsible for producing those recordings.
+
+Reason:
+Replay makes localization, mapping, timing checks, and benchmark comparisons
+repeatable.
+
+Rejected alternatives:
+
+- live-only bringup
+- simulator-only development
+
+Tradeoff:
+Replay success does not prove field robustness. Field tests must follow quickly.
+
+## D-0003: Jetson Orin-class compute, no custom SoC
+
+Decision:
+Assume NVIDIA Jetson Orin-class compute for the first hardware target.
+
+Reason:
+The differentiator is not custom silicon. It is synchronization, integration,
+deployment reliability, and measured localization/mapping behavior.
+
+Rejected alternatives:
+
+- custom SoC
+- custom accelerator-first architecture
+
+Tradeoff:
+Power, thermal, and I/O constraints must be handled within the chosen compute
+platform.
+
+## D-0004: RViz first, dashboard later
+
+Decision:
+Use RViz and static benchmark plots first.
+
+Reason:
+ROS 2 visualization already solves the immediate need for trajectory, TF,
+pointcloud, and diagnostics visibility.
+
+Rejected alternatives:
+
+- custom dashboard before pipelines exist
+- black-box CLI-only appliance behavior
+
+Tradeoff:
+Operator UX will be rough until real field workflows justify a dedicated UI.
+
+## D-0005: Directories appear when artifacts exist
+
+Decision:
+Do not create every future module directory at the start.
+
+Reason:
+Empty directories create fake structure and encourage premature modularity.
+
+Rejected alternatives:
+
+- full tree with placeholders for hardware, firmware, drivers, localization,
+  mapping, visualization, deployment, and scripts
+
+Tradeoff:
+The repository looks smaller at first, but each new directory will have a clear
+reason to exist.
+
+## D-0006: Timing audit starts with rosbag2 storage timestamps
+
+Decision:
+The first timing utility reads rosbag2 SQLite `messages.timestamp` values without
+decoding message payloads.
+
+Reason:
+This gives a useful per-topic timing report with only the Python standard
+library and no ROS 2 runtime dependency.
+
+Rejected alternatives:
+
+- decode every message type before producing any timing benchmark
+- introduce a custom bag parser abstraction immediately
+
+Tradeoff:
+Storage timestamps do not prove original sensor header timestamp quality. Header
+timestamp auditing should be added after message decoding is needed for the next
+localization or mapping step.
+
+## D-0007: Build capture hardware before localization MVP
+
+Decision:
+Prioritize Capture Hardware v0 before deeper localization and mapping
+implementation.
+
+Reason:
+LocaBox needs real sensor data. Without a reliable recording kit, benchmark
+results can be dominated by bad wiring, unstable power, timestamp ambiguity,
+thermal throttling, packet loss, or weak sensor mounting.
+
+Rejected alternatives:
+
+- start from public datasets only
+- start from simulator-only data
+- design final appliance hardware before field capture requirements are known
+
+Tradeoff:
+This delays algorithm work slightly, but it makes the later algorithm work
+grounded in repeatable field data.
+
+## D-0008: No-hardware work is tooling validation only
+
+Decision:
+When real sensors are unavailable, use synthetic rosbag2-like timing bags only to
+validate tooling and artifact flow.
+
+Reason:
+This keeps implementation moving without pretending that synthetic timestamps
+prove localization, mapping, synchronization, or appliance robustness.
+
+Rejected alternatives:
+
+- block all work until sensors arrive
+- tune localization and mapping behavior on synthetic timing data
+
+Tradeoff:
+Tooling can progress, but product confidence still requires real sensor data.
