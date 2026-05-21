@@ -2,12 +2,15 @@
 
 This checklist is for the first Mid-360S-based LocaBox capture rig.
 
+Use `hardware/purchase-shortlist-v0.md` for current candidate parts, URLs, and
+purchase blockers.
+
 ## Buy First
 
 | Item | Purpose | Status |
 | --- | --- | --- |
 | Livox Mid-360S | first 3D LiDAR sensor | TODO |
-| Mid-360S power/communication cable | required wiring | TODO |
+| Livox 3-wire aviation connector | required wiring | TODO |
 | Ethernet cable | LiDAR data path | TODO |
 | 12 V DC supply or battery path | LiDAR power | TODO |
 | inline fuse holder and fuses | power protection | TODO |
@@ -52,8 +55,8 @@ Confirm:
 
 - Mid-360S package includes or excludes the cable needed for power/Ethernet
 - cable connector type and pinout in the current manual
+- power supply can provide 12 V and at least 2 A for the LiDAR branch
 - return policy
 - delivery date
 - available power supply
 - host computer has wired Ethernet or a reliable USB Ethernet adapter
-

@@ -153,6 +153,7 @@ For every field capture, fill in
 - `hardware/build-spec-v0.md`: physical build target
 - `hardware/power-network-v0.md`: power and Ethernet plan
 - `hardware/purchase-checklist-v0.md`: first purchase checklist
+- `hardware/purchase-shortlist-v0.md`: concrete purchase candidates
 - `hardware/mid360s-bringup.md`: first sensor bringup procedure
 
 ## First Build Decision

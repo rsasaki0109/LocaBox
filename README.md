@@ -87,6 +87,7 @@ LocaBox/
     mid360s-bringup.md
     power-network-v0.md
     purchase-checklist-v0.md
+    purchase-shortlist-v0.md
   scripts/
     audit_rosbag_timing.py
     check_capture_topics.sh
@@ -193,6 +194,7 @@ Important working documents:
 - [hardware/mid360s-bringup.md](hardware/mid360s-bringup.md): Mid-360S bringup plan
 - [hardware/power-network-v0.md](hardware/power-network-v0.md): power and Ethernet plan
 - [hardware/purchase-checklist-v0.md](hardware/purchase-checklist-v0.md): purchase checklist
+- [hardware/purchase-shortlist-v0.md](hardware/purchase-shortlist-v0.md): purchase candidates
 - [benchmarks/README.md](benchmarks/README.md): benchmark methodology
 
 ## Roadmap

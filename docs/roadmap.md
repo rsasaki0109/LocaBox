@@ -29,6 +29,7 @@ Deliverables:
 - `hardware/mid360s-bringup.md`
 - `hardware/power-network-v0.md`
 - `hardware/purchase-checklist-v0.md`
+- `hardware/purchase-shortlist-v0.md`
 - PPS/PTP wiring assumption
 - sensor frame and extrinsic assumptions
 - field recording checklist
