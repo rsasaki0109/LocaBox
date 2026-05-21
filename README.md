@@ -81,9 +81,12 @@ LocaBox/
     roadmap.md
   hardware/
     bom-v0.md
+    build-spec-v0.md
     capture-kit-v0.md
     dataset-record-template.md
     mid360s-bringup.md
+    power-network-v0.md
+    purchase-checklist-v0.md
   scripts/
     audit_rosbag_timing.py
     check_capture_topics.sh
@@ -185,8 +188,11 @@ Important working documents:
 - [docs/interfaces.md](docs/interfaces.md): ROS 2 and artifact interfaces
 - [docs/no-hardware-workflow.md](docs/no-hardware-workflow.md): synthetic dry run path
 - [docs/roadmap.md](docs/roadmap.md): implementation milestones
+- [hardware/build-spec-v0.md](hardware/build-spec-v0.md): physical build target
 - [hardware/capture-kit-v0.md](hardware/capture-kit-v0.md): first recording kit plan
 - [hardware/mid360s-bringup.md](hardware/mid360s-bringup.md): Mid-360S bringup plan
+- [hardware/power-network-v0.md](hardware/power-network-v0.md): power and Ethernet plan
+- [hardware/purchase-checklist-v0.md](hardware/purchase-checklist-v0.md): purchase checklist
 - [benchmarks/README.md](benchmarks/README.md): benchmark methodology
 
 ## Roadmap

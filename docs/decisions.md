@@ -172,3 +172,23 @@ Tradeoff:
 The first hardware loop is LiDAR-centric and will not prove full GNSS/IMU
 fusion. That is acceptable because stable real LiDAR bags unlock mapping and
 timing work immediately.
+
+## D-0010: First rig is open-plate, not enclosed
+
+Decision:
+The first Mid-360S hardware build uses an open rigid plate or frame instead of a
+sealed enclosure.
+
+Reason:
+The early build needs visible wiring, easy remounting, power debugging, Ethernet
+debugging, thermal observation, and fast iteration.
+
+Rejected alternatives:
+
+- sealed appliance box as the first build
+- custom carrier or power PCB
+- hidden internal wiring before field failures are understood
+
+Tradeoff:
+The rig is less polished and less weather-resistant, but it is much easier to
+debug and modify during first capture tests.

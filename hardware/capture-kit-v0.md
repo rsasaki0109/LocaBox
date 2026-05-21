@@ -20,6 +20,7 @@ Primary outputs:
 - field observations
 
 Use `hardware/bom-v0.md` to record the actual parts in the first kit.
+Use `hardware/build-spec-v0.md` as the build target.
 
 ## Non-goals
 
@@ -146,6 +147,13 @@ python3 scripts/audit_rosbag_timing.py bags/dry-run-001 \
 
 For every field capture, fill in
 `hardware/dataset-record-template.md` and keep it with the dataset notes.
+
+## Build Documents
+
+- `hardware/build-spec-v0.md`: physical build target
+- `hardware/power-network-v0.md`: power and Ethernet plan
+- `hardware/purchase-checklist-v0.md`: first purchase checklist
+- `hardware/mid360s-bringup.md`: first sensor bringup procedure
 
 ## First Build Decision
 

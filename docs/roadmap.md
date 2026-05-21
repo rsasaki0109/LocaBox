@@ -25,7 +25,10 @@ Deliverables:
 
 - compute, GNSS, IMU, LiDAR, storage, power, and mounting notes
 - `hardware/bom-v0.md`
+- `hardware/build-spec-v0.md`
 - `hardware/mid360s-bringup.md`
+- `hardware/power-network-v0.md`
+- `hardware/purchase-checklist-v0.md`
 - PPS/PTP wiring assumption
 - sensor frame and extrinsic assumptions
 - field recording checklist
