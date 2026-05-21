@@ -83,6 +83,7 @@ LocaBox/
     bom-v0.md
     build-spec-v0.md
     capture-kit-v0.md
+    cost-plan-v0.md
     dataset-record-template.md
     mid360s-bringup.md
     power-network-v0.md
@@ -191,6 +192,7 @@ Important working documents:
 - [docs/roadmap.md](docs/roadmap.md): implementation milestones
 - [hardware/build-spec-v0.md](hardware/build-spec-v0.md): physical build target
 - [hardware/capture-kit-v0.md](hardware/capture-kit-v0.md): first recording kit plan
+- [hardware/cost-plan-v0.md](hardware/cost-plan-v0.md): budget estimate
 - [hardware/mid360s-bringup.md](hardware/mid360s-bringup.md): Mid-360S bringup plan
 - [hardware/power-network-v0.md](hardware/power-network-v0.md): power and Ethernet plan
 - [hardware/purchase-checklist-v0.md](hardware/purchase-checklist-v0.md): purchase checklist

@@ -5,6 +5,8 @@ LocaBox capture rig.
 
 Date checked: 2026-05-22
 
+Cost summary: `hardware/cost-plan-v0.md`
+
 ## First Order
 
 Buy these first. Without these, the LiDAR capture rig cannot be assembled.

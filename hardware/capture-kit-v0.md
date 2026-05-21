@@ -151,6 +151,7 @@ For every field capture, fill in
 ## Build Documents
 
 - `hardware/build-spec-v0.md`: physical build target
+- `hardware/cost-plan-v0.md`: expected budget ranges
 - `hardware/power-network-v0.md`: power and Ethernet plan
 - `hardware/purchase-checklist-v0.md`: first purchase checklist
 - `hardware/purchase-shortlist-v0.md`: concrete purchase candidates
