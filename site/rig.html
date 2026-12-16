@@ -95,11 +95,22 @@
 
   <aside>
     <h2>Rig build</h2>
+    <div class="row" style="margin-bottom:10px;align-items:center">
+      <button class="btn" id="apply-study">Apply mount study layout</button>
+      <a class="note" href="https://github.com/rsasaki0109/LocaBox/blob/main/hardware/mount-study-v0.md">why?</a>
+    </div>
     <div class="field">
       <label for="build">Configuration</label>
       <select id="build">
         <option value="v0.1">v0.1 — Mid-360S + recorder</option>
         <option value="v0.2" selected>v0.2 — + ZED-F9P GNSS</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="recorder">Recorder placement</label>
+      <select id="recorder">
+        <option value="plate">On the plate, behind the LiDAR</option>
+        <option value="off">Off the plate (cart / bag), cable only</option>
       </select>
     </div>
     <div class="field">
