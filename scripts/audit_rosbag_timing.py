@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Audit ROS 2 bag storage timestamps without decoding message payloads.
 
-This reads rosbag2 SQLite `.db3` files directly and reports per-topic timing
-statistics based on the `messages.timestamp` column. That timestamp is the bag
-storage timestamp, not necessarily the original sensor header timestamp.
+This reads rosbag2 SQLite `.db3` files and MCAP `.mcap` files directly and
+reports per-topic timing statistics based on the storage timestamp: the SQLite
+`messages.timestamp` column or the MCAP message `log_time`. That timestamp is
+the time the recorder received the message, not necessarily the original
+sensor header timestamp.
+
+MCAP support uses only the standard library. It reads uncompressed chunks and
+unchunked files; record bags without chunk compression to audit them here.
 """
 
 from __future__ import annotations
@@ -13,6 +18,7 @@ import csv
 import json
 import math
 import sqlite3
+import struct
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -117,12 +123,68 @@ def ns_to_ms(value_ns: float | int | None) -> float | None:
     return value_ns / NS_PER_MS
 
 
+BAG_SUFFIXES = (".db3", ".mcap")
+MCAP_MAGIC = b"\x89MCAP0\r\n"
+MCAP_OP_CHANNEL = 0x04
+MCAP_OP_MESSAGE = 0x05
+MCAP_OP_CHUNK = 0x06
+MCAP_OP_DATA_END = 0x0F
+
+
 def find_db_files(input_path: Path) -> list[Path]:
-    if input_path.is_file() and input_path.suffix == ".db3":
+    if input_path.is_file() and input_path.suffix in BAG_SUFFIXES:
         return [input_path]
     if input_path.is_dir():
-        return sorted(input_path.rglob("*.db3"))
+        return sorted(p for p in input_path.rglob("*") if p.suffix in BAG_SUFFIXES)
     return []
+
+
+def _mcap_string(buf: bytes, offset: int) -> tuple[str, int]:
+    (length,) = struct.unpack_from("<I", buf, offset)
+    start = offset + 4
+    return buf[start : start + length].decode("utf-8"), start + length
+
+
+def _mcap_records(buf: bytes, offset: int, end: int):
+    while offset + 9 <= end:
+        opcode = buf[offset]
+        (length,) = struct.unpack_from("<Q", buf, offset + 1)
+        start = offset + 9
+        if start + length > end:
+            raise RuntimeError("truncated MCAP record")
+        yield opcode, start, start + length
+        offset = start + length
+
+
+def iter_mcap_timestamps(path: Path):
+    """Yield (topic, log_time_ns) for every message in the MCAP data section."""
+    buf = path.read_bytes()
+    if not buf.startswith(MCAP_MAGIC):
+        raise RuntimeError(f"{path}: not an MCAP file")
+    topics: dict[int, str] = {}
+
+    def walk(data: bytes, offset: int, end: int, top_level: bool):
+        for opcode, start, stop in _mcap_records(data, offset, end):
+            if opcode == MCAP_OP_CHANNEL:
+                (channel_id,) = struct.unpack_from("<H", data, start)
+                topic, _ = _mcap_string(data, start + 4)
+                topics[channel_id] = topic
+            elif opcode == MCAP_OP_MESSAGE:
+                channel_id, _sequence, log_time = struct.unpack_from("<HIQ", data, start)
+                yield topics.get(channel_id, f"<channel_id:{channel_id}>"), log_time
+            elif opcode == MCAP_OP_CHUNK and top_level:
+                compression, pos = _mcap_string(data, start + 28)
+                if compression:
+                    raise RuntimeError(
+                        f"{path}: MCAP chunk compression '{compression}' is not supported; "
+                        "record without compression or decompress the bag first"
+                    )
+                (records_length,) = struct.unpack_from("<Q", data, pos)
+                yield from walk(data, pos + 8, pos + 8 + records_length, False)
+            elif opcode == MCAP_OP_DATA_END and top_level:
+                return
+
+    yield from walk(buf, len(MCAP_MAGIC), len(buf), True)
 
 
 def read_topics(connection: sqlite3.Connection, db_path: Path) -> dict[int, str]:
@@ -136,12 +198,16 @@ def read_topics(connection: sqlite3.Connection, db_path: Path) -> dict[int, str]
 def audit(input_path: Path, max_gap_ms: float | None) -> dict[str, Any]:
     db_files = find_db_files(input_path)
     if not db_files:
-        raise RuntimeError(f"no rosbag2 .db3 files found under {input_path}")
+        raise RuntimeError(f"no rosbag2 .db3 or .mcap files found under {input_path}")
 
     max_gap_ns = None if max_gap_ms is None else int(max_gap_ms * NS_PER_MS)
     stats: dict[str, TopicStats] = {}
 
     for db_path in db_files:
+        if db_path.suffix == ".mcap":
+            for topic_name, timestamp_ns in iter_mcap_timestamps(db_path):
+                stats.setdefault(topic_name, TopicStats(topic_name)).observe(timestamp_ns, max_gap_ns)
+            continue
         uri = f"file:{db_path}?mode=ro"
         try:
             with sqlite3.connect(uri, uri=True) as connection:
@@ -159,7 +225,9 @@ def audit(input_path: Path, max_gap_ms: float | None) -> dict[str, Any]:
     return {
         "source": str(input_path),
         "database_files": [str(path) for path in db_files],
-        "timestamp_source": "rosbag2 messages.timestamp storage time",
+        "timestamp_source": "rosbag2 messages.timestamp storage time"
+        if all(path.suffix == ".db3" for path in db_files)
+        else "rosbag2 storage receive time (SQLite messages.timestamp / MCAP log_time)",
         "max_gap_ms": max_gap_ms,
         "topics": [stats[name].as_dict() for name in sorted(stats)],
     }

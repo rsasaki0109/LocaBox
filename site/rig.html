@@ -203,10 +203,11 @@
       <p class="note legend v02"><span><i class="dot" style="background:#3ecf8e"></i>RTK fix</span><span><i class="dot" style="background:#f5b13d"></i>float</span><span><i class="dot" style="background:#ff7340"></i>single</span></p>
       <p class="note v02">Satellites are ray-tested against buildings, trees and the bridge. Watch the fix degrade in the canyon and drop under the bridge.</p>
       <h2>Record</h2>
-      <button class="btn" id="rec">● Record for Timing Lab</button>
+      <button class="btn" id="rec">● Record</button>
       <p class="note" id="rec-out"></p>
-      <p class="note">Records message timestamps for the LocaBox topics while you drive, then hands them to the Timing Lab audit.
-        GNSS messages are only published with a fix, so outages show up as gaps.</p>
+      <p class="note">Records while you drive. Stop to get a ROS 2 bag (<code>.mcap</code>: PointCloud2, Imu, NavSatFix,
+        ground-truth Odometry, tf_static, diagnostics) and to audit the timestamps in the Timing Lab.
+        GNSS is only published with a fix, so outages show up as gaps.</p>
     </section>
   </aside>
 </div>

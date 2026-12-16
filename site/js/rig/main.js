@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import { rng, cast, Sectors, buildWorld, buildSky, routePose, ROUTE, ROUTE_LEN, groundRefl } from "./world.js";
 import { DEFAULTS, PARTS, rigGeometry, buildRig, buildCart, fovCheck } from "./model.js";
+import { McapWriter, encPointCloud2, encImu, encNavSatFix, encOdometry, encTFMessage, encDiagnosticArray, POINT_STEP } from "./rosbag.js";
 
 const $ = (id) => document.getElementById(id);
 const D2R = Math.PI / 180, NS = 1e9;
@@ -200,13 +201,13 @@ gt.obj = new THREE.Points(gt.geom, new THREE.PointsMaterial({ size: 5, sizeAtten
 gt.obj.frustumCulled = false; gt.obj.renderOrder = 5; sim.scene.add(gt.obj);
 
 // ---------------------------------------------------------------- sim kinematics
-const st = { t: 0, s: 0, step: 0, k: 0, prev: [], imu: [], sectors: new Sectors(180), selfWorld: [], gnss: null,
+const st = { t: 0, s: 0, v: S.speed, step: 0, k: 0, prev: [], imu: [], sectors: new Sectors(180), selfWorld: [], gnss: null,
   lidar: { rays: 0, returns: 0, self: 0, frameRays: 0, frameRet: 0, frameSelf: 0, rate: [] }, rtkTimer: 0, mp: [0, 0], rec: null };
 const r0 = rng(99);
 const bias = { a: [r0.gauss() * 0.03, r0.gauss() * 0.03, r0.gauss() * 0.03], g: [r0.gauss() * 0.002, r0.gauss() * 0.002, r0.gauss() * 0.002] };
 
 function bumps(s) {
-  const k = Math.min(1, S.speed / 1.5);
+  const k = Math.min(1, st.v / 1.5);
   return {
     z: k * (0.008 * Math.sin(2 * Math.PI * s / 1.3) + 0.0012 * Math.sin(2 * Math.PI * s / 0.47 + 1)),
     pitch: k * (0.010 * Math.sin(2 * Math.PI * s / 1.7) + 0.0015 * Math.sin(2 * Math.PI * s / 0.61 + 2)),
@@ -279,6 +280,7 @@ function lidarChunk(pose, n, tNs) {
     const t = h.t + r0.gauss() * S.noise;
     const x = ox + d[0] * t, y = oy + d[1] * t, z = oz + d[2] * t;
     ret++;
+    if (st.rec) cloudPush(lx * t, ly * t, lz * t, Math.min(255, eff * 255), Math.min(3, Math.floor((el - EL_MIN) / (EL_MAX - EL_MIN) * 4)), tNs);
     if (isSelf) {
       self++;
       const v = mulT(pose.R, [x - pose.x, y - pose.y, z - pose.z]), j = sp.w * 3;
@@ -331,7 +333,7 @@ function gnssStep(pose, dt) {
     gt.col.set(f[2], i); gt.w = (gt.w + 1) % gt.cap; gt.n = Math.min(gt.cap, gt.n + 1);
     gt.geom.attributes.position.needsUpdate = true; gt.geom.attributes.color.needsUpdate = true; gt.geom.setDrawRange(0, gt.n);
   }
-  st.gnss = { type, n, vis, err: fix ? Math.hypot(fix[0] - pos[0], fix[1] - pos[1]) : null };
+  st.gnss = { type, n, vis, err: fix ? Math.hypot(fix[0] - pos[0], fix[1] - pos[1]) : null, fix: fix && [fix[0], fix[1], pos[2] + r0.gauss() * f[1] * 1.5], sigma: f[1] + Math.hypot(st.mp[0], st.mp[1]) };
   return type !== "NONE";
 }
 
@@ -359,12 +361,15 @@ function imuStep(dt) {
 
 const DT = 1 / 200;
 function simStep() {
-  st.s += S.speed * DT; st.t += DT; st.step++;
+  // cart speed follows the slider with a 1.5 m/s² limit so the IMU sees no velocity steps
+  st.v += Math.max(-1.5 * DT, Math.min(1.5 * DT, S.speed - st.v));
+  st.s += st.v * DT; st.t += DT; st.step++;
   const pose = rigPose(st.s);
   st.prev.push(pose); if (st.prev.length > 3) st.prev.shift();
   const tNs = Math.round(st.t * NS);
   // LiDAR frame boundary every 20 steps (10 Hz): rebuild broadphase around the sensor
   if (st.step % 20 === 1) {
+    if (st.rec) st.rec.frameStart = tNs;
     const sw = selfToWorld(pose);
     st.sectors.build(WORLD.prims, WORLD.bounds, pose.x, pose.y, S.maxRange + 2, sw);
   }
@@ -372,37 +377,116 @@ function simStep() {
   if (st.step % 20 === 0) {
     const L = st.lidar; L.rate.push([L.frameRays, L.frameRet, L.frameSelf]); if (L.rate.length > 10) L.rate.shift();
     L.frameRays = L.frameRet = L.frameSelf = 0;
-    rec("/locabox/sensors/lidar/points", tNs);
+    if (st.rec) publishCloud(rec("/locabox/sensors/lidar/points", tNs));
   }
-  imuStep(DT); rec("/locabox/sensors/lidar/imu", tNs);
-  if (sim.geo.hasGnss && st.step % 40 === 0) { if (gnssStep(pose, 0.2)) { rec("/locabox/sensors/gnss/fix", tNs); } }
+  imuStep(DT);
+  if (st.rec && st.imu.length) { const s = st.imu[st.imu.length - 1], na = 0.03 * S.imuNoise, ng = 0.003 * S.imuNoise;
+    bag(rec("/locabox/sensors/lidar/imu", tNs), "imu", encImu(abs(tNs), "lidar_link", s.g, s.a, ng * ng || 1e-8, na * na || 1e-8)); }
+  if (sim.geo.hasGnss && st.step % 40 === 0) {
+    if (gnssStep(pose, 0.2) && st.rec) {
+      const g = st.gnss, [lat, lon, alt] = enuToLla(g.fix);
+      bag(rec("/locabox/sensors/gnss/fix", tNs), "gnss", encNavSatFix(abs(tNs), "gnss_link", g.type === "SPP" ? 0 : 2, lat, lon, alt, g.sigma, g.sigma * 1.5));
+    }
+  }
   if (!sim.geo.hasGnss) st.gnss = null;
-  if (st.step % 7 === 0) rec("/tf", tNs);   // ~28.6 Hz
-  if (st.step % 200 === 0) rec("/diagnostics", tNs);
+  if (st.step % 7 === 0 && st.rec) bag(rec("/locabox/ground_truth/odometry", tNs), "odom", truthOdom(pose, tNs));   // ~28.6 Hz
+  if (st.step % 200 === 0 && st.rec) bag(rec("/diagnostics", tNs), "diag", encDiagnosticArray(abs(tNs), [{ level: 0, name: "locabox_rig_sim: capture", message: "simulated", hw: "rig-sim",
+    values: [["build", P.build], ["lidar_points_per_s", String(S.pts * 10)], ["gnss", st.gnss ? st.gnss.type : "none"]] }]));
   st.pose = pose;
 }
 
 // ---------------------------------------------------------------- recording -> Timing Lab
-// storage timestamps get a little receive jitter (~0.3 ms) like a real host
-function rec(topic, tNs) { if (st.rec) (st.rec.ts[topic] ||= []).push(Math.max(0, Math.round(tNs - st.rec.t0 + Math.abs(r0.gauss()) * 3e5))); }
+// Storage (receive) timestamps get a little jitter (~0.3 ms) like a real host; header stamps stay at sensor time.
+// Returns the receive time relative to the recording start (ns), or null when not recording.
+function rec(topic, tNs) {
+  if (!st.rec) return null;
+  const r = Math.max(0, Math.round(tNs - st.rec.t0 + Math.abs(r0.gauss()) * 3e5));
+  (st.rec.ts[topic] ||= []).push(r);
+  return r;
+}
+const abs = (tNs) => st.rec.epoch + BigInt(Math.round(tNs - st.rec.t0));          // sensor time -> bag time
+function bag(relNs, ch, data) { if (st.rec && relNs !== null) st.rec.mcap.write(st.rec.ch[ch], st.rec.epoch + BigInt(relNs), data); }
+
+// raw LiDAR points of the current frame, livox_ros_driver2 layout, in lidar_link
+function cloudPush(x, y, z, inten, line, tNs) {
+  const R = st.rec;
+  if (R.cloudN * POINT_STEP + POINT_STEP > R.cloud.length) { const u = new Uint8Array(R.cloud.length * 2); u.set(R.cloud); R.cloud = u; R.cloudDv = new DataView(u.buffer); }
+  const o = R.cloudN * POINT_STEP, dv = R.cloudDv;
+  dv.setFloat32(o, x, true); dv.setFloat32(o + 4, y, true); dv.setFloat32(o + 8, z, true); dv.setFloat32(o + 12, inten, true);
+  dv.setUint8(o + 16, 0); dv.setUint8(o + 17, line); dv.setFloat64(o + 18, Number(abs(tNs)), true);
+  R.cloudN++;
+}
+function publishCloud(relNs) {
+  const R = st.rec; if (!R.cloudN) return;
+  bag(relNs, "points", encPointCloud2(abs(R.frameStart ?? R.t0), "lidar_link", R.cloud, R.cloudN));
+  R.cloudN = 0;
+}
+
+// arbitrary geodetic reference for the simulated town
+const LLA0 = [35.6812, 139.7671, 40.0];
+function enuToLla([e, n, u]) {
+  const Re = 6378137, d = 180 / Math.PI;
+  return [LLA0[0] + (n / Re) * d, LLA0[1] + (e / (Re * Math.cos(LLA0[0] / d))) * d, LLA0[2] + u];
+}
+function quatFromR(R) {
+  const [m00, m01, m02, m10, m11, m12, m20, m21, m22] = R, tr = m00 + m11 + m22;
+  let x, y, z, w;
+  if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; w = 0.25 * s; x = (m21 - m12) / s; y = (m02 - m20) / s; z = (m10 - m01) / s; }
+  else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; w = (m21 - m12) / s; x = 0.25 * s; y = (m01 + m10) / s; z = (m02 + m20) / s; }
+  else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; w = (m02 - m20) / s; x = (m01 + m10) / s; y = 0.25 * s; z = (m12 + m21) / s; }
+  else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; w = (m10 - m01) / s; x = (m02 + m20) / s; y = (m12 + m21) / s; z = 0.25 * s; }
+  return [x, y, z, w];
+}
+function truthOdom(pose, tNs) {
+  const h = st.prev, p1 = h.length > 1 ? h[h.length - 2] : pose;
+  const vW = [(pose.x - p1.x) / DT, (pose.y - p1.y) / DT, (pose.z - p1.z) / DT];
+  const R1 = p1.R, R2 = pose.R;
+  const Rd = [0, 1, 2].map(r => [0, 1, 2].map(c => R1[r] * R2[c] + R1[3 + r] * R2[3 + c] + R1[6 + r] * R2[6 + c]));
+  const w = [(Rd[2][1] - Rd[1][2]) / (2 * DT), (Rd[0][2] - Rd[2][0]) / (2 * DT), (Rd[1][0] - Rd[0][1]) / (2 * DT)];
+  return encOdometry(abs(tNs), "map", "rig_base", [pose.x, pose.y, pose.z], quatFromR(pose.R), mulT(pose.R, vW), w);
+}
+
+function startRecording() {
+  const t0 = Math.round(st.t * NS), epoch = BigInt(Date.now()) * 1000000n;
+  const mcap = new McapWriter();
+  const ch = {
+    points: mcap.addChannel("/locabox/sensors/lidar/points", "sensor_msgs/msg/PointCloud2"),
+    imu: mcap.addChannel("/locabox/sensors/lidar/imu", "sensor_msgs/msg/Imu"),
+    odom: mcap.addChannel("/locabox/ground_truth/odometry", "nav_msgs/msg/Odometry"),
+    diag: mcap.addChannel("/diagnostics", "diagnostic_msgs/msg/DiagnosticArray"),
+    tfs: mcap.addChannel("/tf_static", "tf2_msgs/msg/TFMessage"),
+  };
+  if (sim.geo.hasGnss) ch.gnss = mcap.addChannel("/locabox/sensors/gnss/fix", "sensor_msgs/msg/NavSatFix");
+  st.rec = { t0, epoch, ts: {}, start: st.t, mcap, ch, cloud: new Uint8Array(1 << 20), cloudN: 0, frameStart: null };
+  st.rec.cloudDv = new DataView(st.rec.cloud.buffer);
+  if (sim.geo.hasGnss) st.rec.ts["/locabox/sensors/gnss/fix"] = [];
+  // static extrinsics from the rig model
+  const g = sim.geo, tfs = [{ ns: epoch, parent: "rig_base", child: "lidar_link", t: g.lidarOrigin, q: [0, Math.sin(g.tilt / 2), 0, Math.cos(g.tilt / 2)] }];
+  if (g.gnss) tfs.push({ ns: epoch, parent: "rig_base", child: "gnss_link", t: g.gnss, q: [0, 0, 0, 1] });
+  st.rec.ts["/tf_static"] = [0];
+  mcap.write(ch.tfs, epoch, encTFMessage(tfs));
+}
 $("rec").addEventListener("click", () => {
   if (!st.rec) {
-    st.rec = { t0: Math.round(st.t * NS), ts: {}, start: st.t };
-    if (sim.geo.hasGnss) st.rec.ts["/locabox/sensors/gnss/fix"] = [];
-    st.rec.ts["/tf_static"] = [0];
+    startRecording();
     $("rec").textContent = "■ Stop recording"; $("rec").classList.add("on"); $("rec-out").innerHTML = "";
     return;
   }
   const dur = st.t - st.rec.start;
   const RATES = { "/locabox/sensors/lidar/points": ["sensor_msgs/msg/PointCloud2", 10], "/locabox/sensors/lidar/imu": ["sensor_msgs/msg/Imu", 200],
-    "/locabox/sensors/gnss/fix": ["sensor_msgs/msg/NavSatFix", 5], "/tf": ["tf2_msgs/msg/TFMessage", 28.6], "/diagnostics": ["diagnostic_msgs/msg/DiagnosticArray", 1],
+    "/locabox/sensors/gnss/fix": ["sensor_msgs/msg/NavSatFix", 5], "/locabox/ground_truth/odometry": ["nav_msgs/msg/Odometry", 28.6], "/diagnostics": ["diagnostic_msgs/msg/DiagnosticArray", 1],
     "/tf_static": ["tf2_msgs/msg/TFMessage", 0] };
+  const blob = st.rec.mcap.finish();
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15);
+  const url = URL.createObjectURL(blob), name = `locabox-sim-${P.build}-${stamp}.mcap`;
   const topics = Object.entries(st.rec.ts).map(([name, ts]) => ({ name, type: RATES[name][0], rate: RATES[name][1], once: name === "/tf_static", ts }));
   try {
     localStorage.setItem("locabox-sim-bag", JSON.stringify({ duration: dur, created: Date.now(), build: P.build, topics }));
     $("rec-out").innerHTML = `Recorded ${dur.toFixed(1)} s. <a href="./#sim">Audit it in Timing Lab →</a>`;
-  } catch (e) { $("rec-out").textContent = "Could not store the recording: " + e.message; }
-  st.rec = null; $("rec").textContent = "● Record for Timing Lab"; $("rec").classList.remove("on");
+  } catch (e) { $("rec-out").textContent = "Could not hand the timestamps to the Timing Lab: " + e.message; }
+  $("rec-out").innerHTML += `<br><a href="${url}" download="${name}">Download ROS 2 bag (.mcap, ${(blob.size / 1e6).toFixed(1)} MB)</a>`;
+  window.__locabox.lastBag = { url, name, size: blob.size };
+  st.rec = null; $("rec").textContent = "● Record"; $("rec").classList.remove("on");
 });
 
 // ---------------------------------------------------------------- charts / HUD
@@ -613,4 +697,6 @@ function advance(n) {
   pc.geom.setDrawRange(0, pc.filled);
   sp.geom.attributes.position.needsUpdate = true; sp.geom.setDrawRange(0, sp.n);
 }
-window.__locabox = { S, P, st, setMode, simStep, advance, hw, sim };
+// jump along the route (tests/demos): drop motion history so the IMU does not see a teleport
+function jumpTo(s) { st.s = s; st.prev.length = 0; }
+window.__locabox = { S, P, st, setMode, simStep, advance, jumpTo, hw, sim };
