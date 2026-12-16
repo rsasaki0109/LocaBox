@@ -88,6 +88,11 @@ benchmark_run/
   report.md
 ```
 
+`scripts/eval_trajectory.py` writes `metrics.json`, `report.md`, `errors.csv`,
+and both `.tum` trajectories in this layout. `scripts/bag_to_tum.py` extracts
+TUM trajectories from `.db3` or `.mcap` bags (Odometry, PoseStamped,
+PoseWithCovarianceStamped, or NavSatFix with a local ENU origin).
+
 `metrics.json` should be machine-readable. `report.md` should be readable by a
 field engineer.
 
@@ -95,8 +100,9 @@ field engineer.
 
 Run this loop before adding architectural complexity:
 
-1. Build or assemble Capture Hardware v0.
-2. Record one real rosbag.
+1. Build or assemble Capture Hardware v0. While there is no hardware (D-0012),
+   use a public dataset with ground truth.
+2. Record or convert one real rosbag.
 3. Generate a timing report with `scripts/audit_rosbag_timing.py`.
 4. Generate a GNSS/IMU baseline trajectory.
 5. Generate a LiDAR odometry trajectory.

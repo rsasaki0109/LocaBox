@@ -3,6 +3,19 @@
 LocaBox should converge through implementation and measurement, not through
 large upfront architecture.
 
+## Current Path (D-0012)
+
+No hardware for now. Milestone 1 is deferred. The working order is:
+
+1. Trajectory evaluation tooling (`scripts/bag_to_tum.py`,
+   `scripts/eval_trajectory.py`): done, validated on the Rig 3D sim bag.
+2. A public Mid-360-class dataset with ground truth, converted to LocaBox
+   topics, run through the timing audit and evaluation (Milestone 2 on real data).
+3. A LiDAR-inertial odometry baseline (for example FAST-LIO) evaluated against
+   that ground truth (Milestone 4 on real data).
+
+Milestone 1 resumes when hardware can be bought.
+
 ## Milestone 0: Repository Baseline
 
 Goal:
@@ -17,6 +30,8 @@ Exit criteria:
 - benchmark methodology is documented.
 
 ## Milestone 1: Capture Hardware v0
+
+Status: deferred (D-0012).
 
 Goal:
 Build the first physical recording kit for real rosbag collection.

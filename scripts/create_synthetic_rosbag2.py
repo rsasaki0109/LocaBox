@@ -13,6 +13,7 @@ import json
 import random
 import shutil
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -193,7 +194,7 @@ def create_bag(
     db_name = f"{output_dir.name}.db3"
     db_path = output_dir / db_name
 
-    with sqlite3.connect(db_path) as connection:
+    with closing(sqlite3.connect(db_path)) as connection:
         create_schema(connection)
         insert_topics(connection, DEFAULT_TOPICS)
         message_count = insert_messages(
