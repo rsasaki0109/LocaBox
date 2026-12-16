@@ -1,0 +1,209 @@
+// LocaBox Capture Rig v0.1 / v0.2 model.
+// Dimensions follow hardware/build-spec-v0.md (Mid-360S 65 x 65 x 60 mm, 3-5 mm aluminum plate).
+// Rig frame "rig_base": origin at the plate top center, x forward, y left, z up. Units: meters.
+import * as THREE from "three";
+import { box, cyl } from "./world.js";
+
+export const DIM = {
+  plate: { sx: 0.32, sy: 0.22, t: 0.005 },
+  lidar: { x: 0.09, y: 0, w: 0.065, h: 0.060, optical: 0.045 },
+  pc: { x: -0.06, y: 0, sx: 0.117, sy: 0.112, sz: 0.051 },
+  board: { x: 0.015, y: 0.078, s: 0.043 },
+  mast: { x: -0.14, y: 0, r: 0.006 },
+  puck: { r: 0.034, h: 0.022 },
+  power: { x: 0.03, y: -0.085 },
+};
+
+export const DEFAULTS = { build: "v0.2", tilt: 0, spacer: 0, mastH: 0.20 };
+
+// Geometry derived from parameters (shared by the 3D model and the sensor simulation).
+export function rigGeometry(p) {
+  const L = DIM.lidar, tilt = p.tilt * Math.PI / 180;
+  const base = [L.x, L.y, p.spacer];
+  // rotate (0,0,optical) about y by +tilt (ROS pitch, + = nose down)
+  const lidarOrigin = [base[0] + Math.sin(tilt) * L.optical, base[1], base[2] + Math.cos(tilt) * L.optical];
+  const hasGnss = p.build === "v0.2";
+  const gnss = hasGnss ? [DIM.mast.x, DIM.mast.y, p.mastH + DIM.puck.h * 0.7] : null;
+  // self-occluders in rig frame (yaw-only transform applied by the sim)
+  const self = [
+    box(0, 0, -DIM.plate.t, DIM.plate.sx, DIM.plate.sy, DIM.plate.t, { refl: 0.7, kind: "self:plate" }),
+    box(DIM.pc.x, DIM.pc.y, 0, DIM.pc.sx, DIM.pc.sy, DIM.pc.sz, { refl: 0.3, kind: "self:recorder" }),
+  ];
+  if (p.spacer > 0) self.push(box(L.x, L.y, 0, 0.05, 0.05, p.spacer, { refl: 0.6, kind: "self:spacer" }));
+  if (hasGnss) {
+    self.push(cyl(DIM.mast.x, DIM.mast.y, DIM.mast.r, 0, p.mastH, { refl: 0.6, kind: "self:mast" }));
+    self.push(cyl(DIM.mast.x, DIM.mast.y, DIM.puck.r, p.mastH, p.mastH + DIM.puck.h, { refl: 0.5, kind: "self:antenna" }));
+  }
+  return { lidarOrigin, tilt, gnss, self, hasGnss };
+}
+
+export const PARTS = {
+  lidar: { name: "Livox Mid-360S", frame: "lidar_link", spec: [
+    ["Size", "65 × 65 × 60 mm, 265 g"], ["Power", "9–27 V DC, typ 6.5 W, design for ≥14 W cold peak"],
+    ["Data", "100BASE-TX Ethernet"], ["Sync", "IEEE 1588 PTPv2, GPS"], ["FOV (approx.)", "360° × −7°…+52°"],
+    ["Topics", "/locabox/sensors/lidar/points (10 Hz), /locabox/sensors/lidar/imu"], ["Rating", "IP67, −20…55 °C"]] },
+  plate: { name: "Aluminum mount plate", spec: [["Material", "3–5 mm aluminum, open plate"], ["Size (model)", "320 × 220 mm"],
+    ["Marking", "forward arrow, rig_base: x fwd / y left / z up"], ["Why", "rigid, measurable extrinsics, easy to inspect"]] },
+  pc: { name: "Recorder (laptop / mini PC)", spec: [["OS", "Ubuntu + ROS 2"], ["Link", "dedicated wired Ethernet to LiDAR, static IP"],
+    ["Storage", "SSD/NVMe sized for raw pointcloud bags"], ["Job", "driver, rosbag2, timing audit"]] },
+  power: { name: "12 V power branch", spec: [["Supply", "12 V nominal, ≥2 A to LiDAR branch"], ["Protection", "inline fuse close to supply"],
+    ["Control", "switch / disconnect point"], ["Rule", "confirm connector polarity from the manual first"]] },
+  board: { name: "u-blox ZED-F9P (v0.2)", spec: [["Role", "RTK GNSS receiver"], ["Link", "USB / UART to recorder"], ["Timing", "optional PPS diagnostics"],
+    ["Topics", "/locabox/sensors/gnss/fix, /locabox/sensors/gnss/vel"]] },
+  antenna: { name: "Multiband GNSS antenna (v0.2)", frame: "gnss_link", spec: [["Type", "multiband active antenna"],
+    ["Placement", "high and clear of sky; watch LiDAR upper FOV"], ["Cable", "coax to ZED-F9P"]] },
+  mount: { name: "Mount stub", spec: [["Role", "to cart, tripod or vehicle bar"], ["Rule", "no hand-held capture for mapping data"]] },
+};
+
+function mat(color, o = {}) { return new THREE.MeshStandardMaterial({ color, roughness: o.rough ?? 0.6, metalness: o.metal ?? 0.1, transparent: !!o.opacity, opacity: o.opacity ?? 1 }); }
+function boxMesh(sx, sy, sz, m) { const g = new THREE.BoxGeometry(sx, sy, sz); return new THREE.Mesh(g, m); }
+function cylMesh(r, h, m, seg = 32) { const g = new THREE.CylinderGeometry(r, r, h, seg); g.rotateX(Math.PI / 2); return new THREE.Mesh(g, m); }
+function tube(points, r, color) {
+  const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+  return new THREE.Mesh(new THREE.TubeGeometry(curve, 48, r, 8), mat(color, { rough: 0.8 }));
+}
+
+export function axes(len = 0.08, r = 0.0025) {
+  const g = new THREE.Group();
+  const cols = [0xff4d5a, 0x3ecf8e, 0x4fb3ff];
+  const dirs = [[0, 0, -Math.PI / 2], [0, 0, 0], [Math.PI / 2, 0, 0]];
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.MeshBasicMaterial({ color: cols[i], depthTest: false });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), m); shaft.position.y = len / 2;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(r * 2.4, len * 0.22, 12), m); head.position.y = len;
+    const a = new THREE.Group(); a.add(shaft, head); a.rotation.set(...dirs[i]); a.renderOrder = 10;
+    shaft.renderOrder = head.renderOrder = 10;
+    g.add(a);
+  }
+  return g;
+}
+
+// Builds the rig. Returns { group, parts: {id: Group}, anchors: {id: Vector3 local}, frames: {...}, setExplode(f), fov }
+export function buildRig(p) {
+  const geo = rigGeometry(p);
+  const root = new THREE.Group();
+  const parts = {}, anchors = {}, explode = {};
+  const add = (id, obj, anchor, ex) => { const g = new THREE.Group(); g.add(obj); g.userData.part = id; root.add(g); parts[id] = g; anchors[id] = new THREE.Vector3(...anchor); explode[id] = new THREE.Vector3(...ex); obj.traverse(o => { if (o.isMesh) o.userData.part = id; }); return g; };
+
+  // plate + forward arrow
+  const plate = new THREE.Group();
+  const pm = boxMesh(DIM.plate.sx, DIM.plate.sy, DIM.plate.t, mat(0xb9c0c8, { metal: 0.75, rough: 0.35 }));
+  pm.position.z = -DIM.plate.t / 2; plate.add(pm);
+  for (const [hx, hy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const h = cylMesh(0.004, DIM.plate.t * 1.02, mat(0x2a2e35)); h.position.set(hx * 0.145, hy * 0.095, -DIM.plate.t / 2); plate.add(h);
+  }
+  const arrow = new THREE.Shape(); arrow.moveTo(0.03, 0); arrow.lineTo(-0.005, 0.016); arrow.lineTo(-0.005, 0.006); arrow.lineTo(-0.03, 0.006);
+  arrow.lineTo(-0.03, -0.006); arrow.lineTo(-0.005, -0.006); arrow.lineTo(-0.005, -0.016); arrow.closePath();
+  const am = new THREE.Mesh(new THREE.ShapeGeometry(arrow), new THREE.MeshBasicMaterial({ color: 0xff8a3d }));
+  am.position.set(0.12, -0.06, 0.0005); plate.add(am);
+  add("plate", plate, [0.15, -0.1, 0], [0, 0, 0]);
+
+  // mount stub
+  const mount = new THREE.Group();
+  const blk = boxMesh(0.06, 0.06, 0.02, mat(0x3b4048, { metal: 0.5 })); blk.position.z = -DIM.plate.t - 0.01; mount.add(blk);
+  const pole = cylMesh(0.015, 0.16, mat(0x2f343b, { metal: 0.6, rough: 0.4 })); pole.position.z = -DIM.plate.t - 0.02 - 0.08; mount.add(pole);
+  add("mount", mount, [0, 0, -0.12], [0, 0, -0.08]);
+
+  // LiDAR (pivot at base center for tilt; optional spacer)
+  const lidar = new THREE.Group();
+  if (p.spacer > 0) { const sp = boxMesh(0.05, 0.05, p.spacer, mat(0x9aa3ad, { metal: 0.6 })); sp.position.set(DIM.lidar.x, 0, p.spacer / 2); lidar.add(sp); }
+  const pivot = new THREE.Group(); pivot.position.set(DIM.lidar.x, DIM.lidar.y, p.spacer); pivot.rotation.y = geo.tilt;
+  const body = boxMesh(DIM.lidar.w, DIM.lidar.w, 0.034, mat(0x30343b, { rough: 0.45, metal: 0.3 })); body.position.z = 0.017;
+  const win = cylMesh(0.0295, 0.019, mat(0x14181e, { rough: 0.1, metal: 0.6, opacity: 0.92 }), 48); win.position.z = 0.034 + 0.0095;
+  const cap = cylMesh(0.031, 0.007, mat(0x30343b, { rough: 0.45, metal: 0.3 }), 48); cap.position.z = 0.0565;
+  const ring = cylMesh(0.0305, 0.0015, mat(0x4fb3ff, { rough: 0.3 }), 48); ring.position.z = 0.0345;
+  const conn = cylMesh(0.007, 0.022, mat(0x111111)); conn.rotation.set(0, Math.PI / 2, 0); conn.position.set(-0.0435, 0, 0.016);
+  pivot.add(body, win, cap, ring, conn);
+  lidar.add(pivot);
+  add("lidar", lidar, [DIM.lidar.x, 0, p.spacer + 0.07], [0, 0, 0.14]);
+
+  // recorder
+  const pc = new THREE.Group();
+  const pcb = boxMesh(DIM.pc.sx, DIM.pc.sy, DIM.pc.sz, mat(0x3a3f47, { rough: 0.5, metal: 0.2 })); pcb.position.set(DIM.pc.x, DIM.pc.y, DIM.pc.sz / 2);
+  const top = boxMesh(DIM.pc.sx * 0.94, DIM.pc.sy * 0.94, 0.002, mat(0x50565f, { rough: 0.4 })); top.position.set(DIM.pc.x, DIM.pc.y, DIM.pc.sz + 0.001);
+  const led = boxMesh(0.002, 0.008, 0.003, new THREE.MeshBasicMaterial({ color: 0x3ecf8e })); led.position.set(DIM.pc.x + DIM.pc.sx / 2 + 0.001, 0.035, 0.04);
+  const eth = boxMesh(0.003, 0.016, 0.013, mat(0x111111)); eth.position.set(DIM.pc.x + DIM.pc.sx / 2 + 0.0015, -0.02, 0.015);
+  pc.add(pcb, top, led, eth);
+  add("pc", pc, [DIM.pc.x, 0, DIM.pc.sz + 0.02], [0, 0, 0.07]);
+
+  // power: fuse + switch + leads
+  const pw = new THREE.Group();
+  const fuse = boxMesh(0.04, 0.014, 0.014, mat(0xc0392b, { rough: 0.5 })); fuse.position.set(DIM.power.x - 0.03, DIM.power.y, 0.007);
+  const sw = boxMesh(0.022, 0.018, 0.014, mat(0x22262c)); sw.position.set(DIM.power.x + 0.02, DIM.power.y, 0.007);
+  const lever = cylMesh(0.0025, 0.012, mat(0xd0d4d9, { metal: 0.8 })); lever.position.set(DIM.power.x + 0.02, DIM.power.y, 0.02);
+  pw.add(fuse, sw, lever);
+  add("power", pw, [DIM.power.x, DIM.power.y - 0.01, 0.03], [0, -0.05, 0.03]);
+
+  // cables (hidden while exploded)
+  const cables = new THREE.Group();
+  const lz = p.spacer + 0.016;
+  cables.add(tube([[DIM.lidar.x - 0.055, 0, lz], [0.02, 0.0, lz + 0.01], [0.02, -0.03, 0.01], [DIM.pc.x + DIM.pc.sx / 2 + 0.003, -0.02, 0.015]], 0.003, 0x1b1d21));
+  cables.add(tube([[DIM.lidar.x - 0.055, 0.004, lz], [0.03, -0.02, 0.012], [DIM.power.x + 0.031, DIM.power.y, 0.007]], 0.0022, 0xb33a3a));
+  cables.add(tube([[DIM.power.x - 0.05, DIM.power.y, 0.007], [-0.06, DIM.power.y - 0.01, 0.006], [-0.16, -0.1, 0.004], [-0.22, -0.13, -0.02]], 0.0022, 0xb33a3a));
+  root.add(cables);
+
+  if (geo.hasGnss) {
+    const brd = new THREE.Group();
+    const pcbm = boxMesh(DIM.board.s, DIM.board.s, 0.0016, mat(0x1f7a3d, { rough: 0.6 })); pcbm.position.set(DIM.board.x, DIM.board.y, 0.008);
+    const chip = boxMesh(0.017, 0.022, 0.0025, mat(0xbfc5cc, { metal: 0.8, rough: 0.3 })); chip.position.set(DIM.board.x, DIM.board.y, 0.0098);
+    brd.add(pcbm, chip);
+    for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const so = cylMesh(0.002, 0.008, mat(0xd4af37, { metal: 0.8 })); so.position.set(DIM.board.x + sx * 0.018, DIM.board.y + sy * 0.018, 0.004); brd.add(so); }
+    add("board", brd, [DIM.board.x, DIM.board.y + 0.02, 0.02], [0, 0.05, 0.05]);
+
+    const ant = new THREE.Group();
+    const mast = cylMesh(DIM.mast.r, p.mastH, mat(0x9aa3ad, { metal: 0.7, rough: 0.35 })); mast.position.set(DIM.mast.x, DIM.mast.y, p.mastH / 2);
+    const puck = cylMesh(DIM.puck.r, DIM.puck.h * 0.6, mat(0xeceff1, { rough: 0.5 }), 48); puck.position.set(DIM.mast.x, DIM.mast.y, p.mastH + DIM.puck.h * 0.3);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(DIM.puck.r, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xeceff1, { rough: 0.5 }));
+    dome.rotation.x = Math.PI / 2; dome.scale.set(1, 0.35, 1); dome.position.set(DIM.mast.x, DIM.mast.y, p.mastH + DIM.puck.h * 0.6);
+    ant.add(mast, puck, dome);
+    add("antenna", ant, [DIM.mast.x, 0, p.mastH + 0.04], [0, 0, 0.1]);
+
+    cables.add(tube([[DIM.board.x + 0.02, DIM.board.y, 0.009], [-0.02, 0.085, 0.01], [DIM.pc.x, 0.06, 0.03]], 0.0018, 0x2b2f36));
+    cables.add(tube([[DIM.board.x - 0.02, DIM.board.y, 0.009], [-0.1, 0.07, 0.006], [DIM.mast.x + 0.006, 0.01, 0.02], [DIM.mast.x + 0.006, 0.006, p.mastH * 0.6]], 0.0015, 0x111111));
+  }
+
+  // frames
+  const frames = new THREE.Group();
+  const fBase = axes(0.07); frames.add(fBase);
+  const fLidar = axes(0.06); fLidar.position.set(...geo.lidarOrigin); fLidar.rotation.y = geo.tilt; frames.add(fLidar);
+  let fGnss = null;
+  if (geo.gnss) { fGnss = axes(0.05); fGnss.position.set(...geo.gnss); frames.add(fGnss); }
+  root.add(frames);
+
+  // LiDAR FOV shells (-7 deg and +52 deg cones, plus the band between them)
+  const fov = new THREE.Group();
+  const R = 0.6, e0 = -7 * Math.PI / 180, e1 = 52 * Math.PI / 180;
+  const band = new THREE.SphereGeometry(R, 64, 16, 0, Math.PI * 2, Math.PI / 2 - e1, e1 - e0);
+  band.rotateX(Math.PI / 2);
+  const bandM = new THREE.Mesh(band, new THREE.MeshBasicMaterial({ color: 0x4fb3ff, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
+  fov.add(bandM);
+  for (const e of [e0, e1]) {
+    const pts = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2; pts.push(new THREE.Vector3(R * Math.cos(e) * Math.cos(a), R * Math.cos(e) * Math.sin(a), R * Math.sin(e))); }
+    fov.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x4fb3ff, transparent: true, opacity: 0.6 })));
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; fov.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(R * Math.cos(e) * Math.cos(a), R * Math.cos(e) * Math.sin(a), R * Math.sin(e))]), new THREE.LineBasicMaterial({ color: 0x4fb3ff, transparent: true, opacity: 0.18 }))); }
+  }
+  fov.position.set(...geo.lidarOrigin); fov.rotation.y = geo.tilt;
+  root.add(fov);
+
+  function setExplode(f) {
+    for (const id in parts) parts[id].position.copy(explode[id]).multiplyScalar(f);
+    cables.visible = f < 0.04;
+    frames.visible = frames.userData.want !== false && f < 0.04;
+    fov.visible = fov.userData.want !== false && f < 0.04;
+  }
+  return { group: root, parts, anchors, frames, fov, cables, setExplode, geo, frameNodes: { rig_base: fBase, lidar_link: fLidar, gnss_link: fGnss } };
+}
+
+// Cart for the simulation view (rig mounted on a mast at height h above ground).
+export function buildCart(h) {
+  const g = new THREE.Group();
+  const body = boxMesh(0.9, 0.6, 0.25, mat(0x4a5059, { metal: 0.3 })); body.position.z = 0.32; g.add(body);
+  const batt = boxMesh(0.25, 0.17, 0.17, mat(0x1e3a5f)); batt.position.set(-0.2, 0.1, 0.53); g.add(batt);
+  for (const [x, y] of [[0.3, 0.33], [0.3, -0.33], [-0.3, 0.33], [-0.3, -0.33]]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.06, 24), mat(0x15171a)); w.position.set(x, y, 0.12); g.add(w);
+  }
+  const mastLen = Math.max(0.05, h - 0.45 - 0.17);
+  const mast = cylMesh(0.02, mastLen, mat(0x8d959f, { metal: 0.7, rough: 0.3 })); mast.position.set(0.15, 0, 0.45 + mastLen / 2); g.add(mast);
+  const handle = cylMesh(0.015, 0.6, mat(0x8d959f, { metal: 0.7 })); handle.rotation.set(0, -0.6, 0); handle.position.set(-0.55, 0, 0.7); g.add(handle);
+  return g;
+}
