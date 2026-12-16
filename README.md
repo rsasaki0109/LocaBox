@@ -1,8 +1,9 @@
 # LocaBox
 
-[![LocaBox Timing Lab demo: replaying synthetic sensor streams with injected faults, zooming into a LiDAR outage, and the Fault Hunt game](site/assets/timing-lab.gif)](https://rsasaki0109.github.io/LocaBox/)
+[![LocaBox Rig 3D: the Capture Rig model with exploded view, then a simulated drive with LiDAR, IMU and GNSS through an urban canyon and an underpass](site/assets/rig-3d.webp)](https://rsasaki0109.github.io/LocaBox/rig.html)
 
-**[▶ Play the Timing Lab in your browser](https://rsasaki0109.github.io/LocaBox/)**
+**[▶ Rig 3D + sensor sim](https://rsasaki0109.github.io/LocaBox/rig.html)** ·
+**[▶ Timing Lab](https://rsasaki0109.github.io/LocaBox/)**
 
 LocaBox is a localization + mapping appliance platform for real-world robotics.
 
@@ -21,11 +22,30 @@ operational robotics:
 
 ## Try It In The Browser
 
+[LocaBox Rig 3D](https://rsasaki0109.github.io/LocaBox/rig.html) is a 3D model
+of Capture Rig v0.1 / v0.2 (Mid-360S, recorder, power branch, ZED-F9P and GNSS
+antenna) built from [hardware/build-spec-v0.md](hardware/build-spec-v0.md).
+
+- **Hardware**: orbit, exploded view, part specs, LiDAR FOV, TF frames, and a
+  FOV check that reports self-occlusion and ground blind radius as you change
+  LiDAR pitch, spacer height, antenna mast height and mount height. It also
+  prints matching `static_transform_publisher` commands.
+- **Sensor sim**: drive the rig on a cart around a small town. The LiDAR is
+  raycast with a non-repetitive pattern, the IMU is derived from the motion, and
+  GNSS satellites are ray-tested against buildings, trees and an underpass, so
+  the fix drops from RTK FIX to FLOAT, single or no fix. Press Record, then open
+  the recording in the Timing Lab to audit it.
+
 [LocaBox Timing Lab](https://rsasaki0109.github.io/LocaBox/) runs the
 no-hardware timing dry run in the browser: generate synthetic sensor streams,
 inject faults (LiDAR outage, IMU buffering, GNSS rate drift), replay them, and
 see the `audit_rosbag_timing.py` table update live. The Fault Hunt tab is a
-small game: find the misbehaving topic in a field bag. Source: [site/](site/).
+small game: find the misbehaving topic in a field bag.
+
+![Timing Lab demo](site/assets/timing-lab.gif)
+
+Both pages are static files in [site/](site/). The simulation is approximate:
+use it to reason about mounting and coverage, not to tune localization.
 
 ## Current Status
 
@@ -108,7 +128,10 @@ LocaBox/
     record_capture_v0.sh
     run_no_hardware_dry_run.sh
   site/
-    index.html
+    index.html      Timing Lab
+    rig.html        Rig 3D + sensor sim
+    js/rig/         model, world raycaster, simulation
+    vendor/three/   three.js r171 (MIT)
 ```
 
 Implementation directories such as `localization/`, `mapping/`, `ros2/`,

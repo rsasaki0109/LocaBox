@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocaBox Rig 3D</title>
+<meta name="description" content="3D model of the LocaBox Capture Rig (Livox Mid-360S + ZED-F9P) with a browser LiDAR / IMU / GNSS simulation.">
+<style>
+  :root {
+    --bg: #0f1216; --panel: #171b21; --panel2: #1e232b; --line: #2b313b;
+    --text: #e6e9ee; --muted: #9aa3af; --accent: #4fb3ff; --ok: #3ecf8e; --warn: #f5b13d; --bad: #ff5c66;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", sans-serif; }
+  a { color: var(--accent); }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 18px; }
+  .tabs { display: flex; gap: 4px; }
+  .tab { background: none; border: 1px solid var(--line); color: var(--muted); padding: 6px 12px; border-radius: 7px; cursor: pointer; font: inherit; }
+  .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #04121f; font-weight: 600; }
+  header .links { margin-left: auto; font-size: 13px; display: flex; gap: 14px; }
+  #app { flex: 1; display: grid; grid-template-columns: 1fr 330px; min-height: 0; }
+  @media (max-width: 900px) { #app { grid-template-columns: 1fr; grid-template-rows: 60vh auto; } }
+  #view { position: relative; min-height: 0; overflow: hidden; }
+  #c { width: 100%; height: 100%; display: block; touch-action: none; }
+  #labels, #zones { position: absolute; inset: 0; pointer-events: none; }
+  .lbl { position: absolute; transform: translate(-50%, -100%); background: #0b0e12cc; border: 1px solid var(--line);
+    padding: 2px 7px; border-radius: 5px; font-size: 12px; white-space: nowrap; pointer-events: auto; cursor: pointer; }
+  .lbl.sel { border-color: var(--accent); color: var(--accent); }
+  .lbl.frame { font: 11px var(--mono); color: var(--muted); background: none; border: none; pointer-events: none; transform: translate(-50%, 0); }
+  .zone { position: absolute; transform: translate(-50%, -50%); font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
+    color: #ffffffcc; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+  #hud { position: absolute; left: 12px; top: 12px; background: #0b0e12d9; border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font-size: 12px; min-width: 210px; }
+  #hud div { display: flex; justify-content: space-between; gap: 14px; }
+  #hud span { color: var(--muted); }
+  #hud b { font: 600 12px var(--mono); }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  #charts { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 8px; align-items: flex-end; }
+  .chart { background: #0b0e12d9; border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+  .chart h4 { margin: 0 0 2px 2px; font: 600 11px system-ui; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  #imu { width: 330px; height: 150px; display: block; }
+  #sky { width: 150px; height: 150px; display: block; }
+  aside { border-left: 1px solid var(--line); overflow-y: auto; padding: 12px 14px 24px; background: var(--panel); }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 16px 0 8px; }
+  aside h2:first-child { margin-top: 2px; }
+  .field { margin: 0 0 10px; }
+  .field label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .field output { color: var(--text); font-family: var(--mono); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  select { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; cursor: pointer; font: inherit; }
+  button.btn:hover { border-color: var(--accent); }
+  button.btn.on { border-color: var(--bad); color: var(--bad); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 4px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; width: 42%; }
+  td { font-family: var(--mono); font-size: 12px; }
+  #part-card h3 { margin: 0 0 4px; font-size: 14px; }
+  pre { background: #0b0e12; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: 11px/1.5 var(--mono); overflow-x: auto; white-space: pre; margin: 6px 0 0; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 6px 0; }
+  code { font-family: var(--mono); font-size: 12px; background: var(--panel2); padding: 1px 4px; border-radius: 4px; }
+  .hidden { display: none !important; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; font-size: 12px; color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body>
+<header>
+  <h1>LocaBox Rig 3D</h1>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-mode="hw" aria-selected="true">Hardware</button>
+    <button class="tab" role="tab" data-mode="sim" aria-selected="false">Sensor sim</button>
+  </div>
+  <span class="links"><a href="./">Timing Lab</a><a href="https://github.com/rsasaki0109/LocaBox">GitHub</a></span>
+</header>
+
+<div id="app">
+  <div id="view">
+    <canvas id="c"></canvas>
+    <div id="labels"></div>
+    <div id="zones" class="hidden"></div>
+    <div id="hud" class="hidden"></div>
+    <div id="charts" data-show="sim" class="hidden">
+      <div class="chart"><h4>LiDAR IMU (lidar_link)</h4><canvas id="imu"></canvas></div>
+      <div class="chart v02"><h4>GNSS sky</h4><canvas id="sky"></canvas></div>
+    </div>
+  </div>
+
+  <aside>
+    <h2>Rig build</h2>
+    <div class="field">
+      <label for="build">Configuration</label>
+      <select id="build">
+        <option value="v0.1">v0.1 — Mid-360S + recorder</option>
+        <option value="v0.2" selected>v0.2 — + ZED-F9P GNSS</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="tilt">LiDAR pitch (+ = nose down) <output id="tilt-o"></output></label>
+      <input type="range" id="tilt" min="-10" max="30" step="1" value="0">
+    </div>
+    <div class="field">
+      <label for="spacer">LiDAR spacer <output id="spacer-o"></output></label>
+      <input type="range" id="spacer" min="0" max="0.1" step="0.005" value="0">
+    </div>
+    <div class="field v02">
+      <label for="mastH">GNSS antenna mast <output id="mastH-o"></output></label>
+      <input type="range" id="mastH" min="0.05" max="0.45" step="0.01" value="0.2">
+    </div>
+    <div class="field">
+      <label for="mountH">Mount height above ground <output id="mountH-o"></output></label>
+      <input type="range" id="mountH" min="0.4" max="2.5" step="0.05" value="1.0">
+    </div>
+
+    <section data-show="hw">
+      <h2>View</h2>
+      <div class="field">
+        <label for="explode">Exploded view <output id="explode-o"></output></label>
+        <input type="range" id="explode" min="0" max="1" step="0.01" value="0">
+      </div>
+      <label class="check"><input type="checkbox" id="hw-fov" checked> LiDAR FOV (−7° … +52°)</label>
+      <label class="check"><input type="checkbox" id="hw-frames" checked> TF frames</label>
+      <label class="check"><input type="checkbox" id="hw-labels" checked> Part labels</label>
+      <h2>Selected part</h2>
+      <div id="part-card"></div>
+      <h2>FOV check</h2>
+      <div id="analysis"></div>
+      <h2>Extrinsics (tf_static)</h2>
+      <pre id="tf"></pre>
+      <p class="note">Model and limits from <code>hardware/build-spec-v0.md</code>. FOV values are approximate (Mid-360 class).
+        Replace tape-measure extrinsics with calibrated ones after the first mapping loop.</p>
+    </section>
+
+    <section data-show="sim" class="hidden">
+      <h2>Drive</h2>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn" id="play">❚❚ Pause</button>
+        <button class="btn" id="clear">Clear cloud</button>
+      </div>
+      <div class="field">
+        <label for="speed">Cart speed <output id="speed-o"></output></label>
+        <input type="range" id="speed" min="0" max="6" step="0.1" value="2">
+      </div>
+      <div class="field">
+        <label for="rate">Sim rate <output id="rate-o"></output></label>
+        <input type="range" id="rate" min="0.25" max="4" step="0.25" value="1">
+      </div>
+      <div class="field">
+        <label for="cam">Camera</label>
+        <select id="cam">
+          <option value="chase">Chase</option><option value="close">Close-up on rig</option>
+          <option value="orbit">Orbit (follow)</option><option value="top">Top-down map</option>
+        </select>
+      </div>
+      <h2>LiDAR</h2>
+      <div class="field">
+        <label for="pts">Points <output id="pts-o"></output></label>
+        <input type="range" id="pts" min="1000" max="20000" step="1000" value="6000">
+      </div>
+      <div class="field">
+        <label for="accum">Accumulate <output id="accum-o"></output></label>
+        <input type="range" id="accum" min="0.1" max="20" step="0.1" value="3">
+      </div>
+      <div class="field">
+        <label for="noise">Range noise (1σ) <output id="noise-o"></output></label>
+        <input type="range" id="noise" min="0" max="0.1" step="0.005" value="0.02">
+      </div>
+      <div class="field">
+        <label for="maxRange">Max range</label>
+        <select id="maxRange"><option value="70" selected>70 m (80% reflectivity)</option><option value="40">40 m (10% reflectivity)</option><option value="20">20 m</option></select>
+      </div>
+      <div class="field">
+        <label for="colorBy">Color by</label>
+        <select id="colorBy"><option value="height">Height</option><option value="intensity">Intensity</option><option value="range">Range</option></select>
+      </div>
+      <label class="check"><input type="checkbox" id="showWorld" checked> Show world meshes</label>
+      <p class="note"><span class="dot" style="background:#ff33e6"></span> magenta points = rays hitting the rig itself.</p>
+      <h2>IMU</h2>
+      <div class="field">
+        <label for="imuNoise">Noise + bias <output id="imuNoise-o"></output></label>
+        <input type="range" id="imuNoise" min="0" max="5" step="0.5" value="1">
+      </div>
+      <h2 class="v02">GNSS</h2>
+      <label class="check v02"><input type="checkbox" id="rtk" checked> RTK corrections available</label>
+      <p class="note legend v02"><span><i class="dot" style="background:#3ecf8e"></i>RTK fix</span><span><i class="dot" style="background:#f5b13d"></i>float</span><span><i class="dot" style="background:#ff7340"></i>single</span></p>
+      <p class="note v02">Satellites are ray-tested against buildings, trees and the bridge. Watch the fix degrade in the canyon and drop under the bridge.</p>
+      <h2>Record</h2>
+      <button class="btn" id="rec">● Record for Timing Lab</button>
+      <p class="note" id="rec-out"></p>
+      <p class="note">Records message timestamps for the LocaBox topics while you drive, then hands them to the Timing Lab audit.
+        GNSS messages are only published with a fix, so outages show up as gaps.</p>
+    </section>
+  </aside>
+</div>
+
+<script type="module" src="./js/rig/main.js"></script>
+</body>
+</html>

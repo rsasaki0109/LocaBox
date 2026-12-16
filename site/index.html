@@ -78,7 +78,7 @@
 <header>
   <h1>LocaBox Timing Lab</h1>
   <p>Synthetic rosbag2 timing dry run, in your browser.</p>
-  <span class="links"><a href="https://github.com/rsasaki0109/LocaBox">GitHub</a></span>
+  <span class="links"><a href="./rig.html">Rig 3D + sensor sim</a> · <a href="https://github.com/rsasaki0109/LocaBox">GitHub</a></span>
 </header>
 
 <div class="tabs" role="tablist">
@@ -97,6 +97,8 @@
           <option value="mid360s">Mid-360S capture v0</option>
         </select>
       </div>
+      <p class="note hidden" id="sim-note" style="margin-top:-4px">Timestamps recorded while driving in the
+        <a href="./rig.html#sim">Rig 3D sensor sim</a>. Generator and fault controls are ignored.</p>
       <div class="field">
         <label for="duration">Duration <output id="duration-o"></output></label>
         <input type="range" id="duration" min="5" max="120" step="5" value="30">
@@ -381,13 +383,26 @@ function syncLabels() {
   $("drop-o").textContent = (+$("drop").value).toFixed(2);
   $("outage-len-o").textContent = (+$("outage-len").value).toFixed(1) + " s";
   $("maxgap-o").textContent = $("maxgap").value + " ms";
-  $("f-drift").parentElement.classList.toggle("hidden", $("preset").value === "mid360s");
+  $("f-drift").parentElement.classList.toggle("hidden", $("preset").value !== "default");
+}
+
+// Bag recorded in rig.html (Sensor sim -> Record) and handed over via localStorage.
+let simBag = null;
+try { simBag = JSON.parse(localStorage.getItem("locabox-sim-bag") || "null"); } catch (e) { simBag = null; }
+if (simBag) {
+  const o = document.createElement("option"); o.value = "sim";
+  o.textContent = `3D sim recording (${simBag.duration.toFixed(1)} s, ${simBag.build})`;
+  $("preset").appendChild(o);
+  if (location.hash === "#sim") $("preset").value = "sim";
 }
 
 function regenerate() {
   syncLabels();
   state.maxGap = +$("maxgap").value;
-  state.bag = makeBag(labConfig());
+  const isSim = $("preset").value === "sim";
+  $("sim-note").classList.toggle("hidden", !isSim);
+  ["duration", "jitter", "drop", "seed", "f-outage", "outage-len", "f-burst", "f-drift"].forEach(id => $(id).disabled = isSim);
+  state.bag = isSim ? { duration: simBag.duration, topics: simBag.topics.map(t => ({ ...t })) } : makeBag(labConfig());
   state.view = [0, state.bag.duration * NS_PER_SEC];
   stopPlay();
   reaudit();
