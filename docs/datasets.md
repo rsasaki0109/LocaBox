@@ -88,6 +88,8 @@ python3 scripts/eval_checkpoints.py gnss.lla $E/ground_truth/construction_seq2.c
   --format lla --utm-zone 32 --height-offset 48.22 --lever 0 0 -0.262
 ```
 
+Odometry baselines on this dataset: `docs/lio-baseline.md`.
+
 Cite the dataset paper when publishing results: W. Zhang et al., "An RTK-SLAM
 Dataset for Absolute Accuracy Evaluation in GNSS-Degraded Environments",
 arXiv:2604.07151.

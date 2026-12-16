@@ -1,0 +1,82 @@
+# LiDAR-Inertial Odometry Baseline
+
+The first odometry baseline is upstream
+[FAST-LIO](https://github.com/hku-mars/FAST_LIO) (ROS 2 branch) with
+almost no changes. It is the reference that LocaBox localization work has to
+beat. Results are in `docs/experiments.md` (E-0003).
+
+## Setup (Ubuntu 24.04, ROS 2 Jazzy)
+
+```bash
+# ROS 2 Jazzy and build dependencies
+sudo curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+  -o /usr/share/keyrings/ros-archive-keyring.gpg
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu noble main" \
+  | sudo tee /etc/apt/sources.list.d/ros2.list
+sudo apt-get update
+sudo apt-get install -y ros-jazzy-ros-base ros-jazzy-pcl-ros ros-jazzy-pcl-conversions \
+  ros-jazzy-rosbag2-storage-default-plugins python3-colcon-common-extensions libeigen3-dev libpcl-dev
+
+# workspace: Livox message definitions from this repository + FAST-LIO
+mkdir -p ~/lio_ws/src && cd ~/lio_ws/src
+cp -r /path/to/LocaBox/ros2/livox_ros_driver .
+git clone --recursive -b ROS2 https://github.com/hku-mars/FAST_LIO.git
+cd FAST_LIO
+grep -rl livox_ros_driver2 src CMakeLists.txt package.xml | xargs sed -i 's/livox_ros_driver2/livox_ros_driver/g'
+sed -i 's/-std=c++14/-std=c++17/g; s/CMAKE_CXX_STANDARD 14/CMAKE_CXX_STANDARD 17/' CMakeLists.txt
+cd ~/lio_ws && source /opt/ros/jazzy/setup.bash && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+```
+
+Why the two patches:
+
+- `ros2/livox_ros_driver` holds only the `CustomMsg` and `CustomPoint`
+  definitions, under the package name that public Mid-360 bags use
+  (`livox_ros_driver/msg/CustomMsg`). The full Livox driver needs the Livox SDK
+  and is not needed for replay. Upstream FAST-LIO expects `livox_ros_driver2`,
+  which has the same message layout.
+- Jazzy's `rclcpp` needs C++17. Upstream FAST-LIO sets C++14.
+
+Tested with FAST-LIO `cc3c9e8` (2026-10-25).
+
+## Run On A Bag
+
+```bash
+scripts/run_lio_on_bag.sh --bag data/rtk-slam/construction_seq2 --ws ~/lio_ws \
+  --config configs/fast_lio/mid360_rtkslam.yaml \
+  --out benchmarks/runs/rtk-slam-construction_seq2-fast-lio
+```
+
+This plays the LiDAR and IMU topics in real time (`--rate 1.0`), records
+`/Odometry`, and writes `trajectory.tum`. The pose is the IMU in FAST-LIO's
+world frame, which is the IMU frame at start. It is not leveled and not
+georeferenced.
+
+If `python3` is not the Python that ROS was built for, set
+`ROS_PYTHON=/usr/bin/python3.12`.
+
+`configs/fast_lio/mid360_rtkslam.yaml` is upstream `mid360.yaml` with path, map,
+scan, and PCD output turned off. The extrinsic is the Mid-360 datasheet value,
+which matches the RTK-SLAM calibration.
+
+## Evaluate
+
+The odometry frame is arbitrary, so there are two honest numbers:
+
+```bash
+E=path/to/rtk-slam-eval; s=construction_seq2
+origin=$(python3 -c "import json;print(*json.load(open('$E/trajectories/fast_lio_sam/$s/enu_origin.json')))")
+run=benchmarks/runs/rtk-slam-$s-fast-lio
+
+# shape only: SE3-aligned error at the checkpoints
+python3 scripts/eval_checkpoints.py $run/trajectory.tum $E/ground_truth/$s.csv --origin $origin \
+  --utm-zone 32 --height-offset 48.22 --lever -0.073 -0.023 -0.172
+
+# GNSS initialization: align on the first 60 s of RTK fixes, then absolute error
+python3 scripts/bag_to_tum.py data/rtk-slam/$s --topic /gnss/fix --format lla --out $run/gnss.lla
+python3 scripts/eval_checkpoints.py $run/trajectory.tum $E/ground_truth/$s.csv --origin $origin \
+  --utm-zone 32 --height-offset 48.22 --lever -0.073 -0.023 -0.172 \
+  --anchor $run/gnss.lla --anchor-lever 0.023 -0.023 0.090 --anchor-until 60 --out $run/eval
+```
+
+`--lever` moves the IMU pose to the base center (the checkpoint reference).
+`--anchor-lever` moves it to the GNSS antenna for the alignment.

@@ -13,7 +13,9 @@ No hardware for now. Milestone 1 is deferred. The working order is:
    audit and evaluation (Milestone 2 on real data): done with RTK-SLAM
    (`docs/datasets.md`, E-0002).
 3. A LiDAR-inertial odometry baseline (for example FAST-LIO) evaluated against
-   that ground truth (Milestone 4 on real data).
+   that ground truth (Milestone 4 on real data): FAST-LIO on construction_seq2
+   done (`docs/lio-baseline.md`, E-0003). Other sequences and a GNSS + LIO
+   fusion baseline are next.
 
 Milestone 1 resumes when hardware can be bought.
 
