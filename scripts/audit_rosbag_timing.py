@@ -17,8 +17,6 @@ import argparse
 import csv
 import json
 import math
-import sqlite3
-import struct
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -123,76 +121,9 @@ def ns_to_ms(value_ns: float | int | None) -> float | None:
     return value_ns / NS_PER_MS
 
 
-BAG_SUFFIXES = (".db3", ".mcap")
-MCAP_MAGIC = b"\x89MCAP0\r\n"
-MCAP_OP_CHANNEL = 0x04
-MCAP_OP_MESSAGE = 0x05
-MCAP_OP_CHUNK = 0x06
-MCAP_OP_DATA_END = 0x0F
+from bag_io import MCAP_MAGIC, find_bag_files, iter_messages  # noqa: E402,F401
 
-
-def find_db_files(input_path: Path) -> list[Path]:
-    if input_path.is_file() and input_path.suffix in BAG_SUFFIXES:
-        return [input_path]
-    if input_path.is_dir():
-        return sorted(p for p in input_path.rglob("*") if p.suffix in BAG_SUFFIXES)
-    return []
-
-
-def _mcap_string(buf: bytes, offset: int) -> tuple[str, int]:
-    (length,) = struct.unpack_from("<I", buf, offset)
-    start = offset + 4
-    return buf[start : start + length].decode("utf-8"), start + length
-
-
-def _mcap_records(buf: bytes, offset: int, end: int):
-    while offset + 9 <= end:
-        opcode = buf[offset]
-        (length,) = struct.unpack_from("<Q", buf, offset + 1)
-        start = offset + 9
-        if start + length > end:
-            raise RuntimeError("truncated MCAP record")
-        yield opcode, start, start + length
-        offset = start + length
-
-
-def iter_mcap_timestamps(path: Path):
-    """Yield (topic, log_time_ns) for every message in the MCAP data section."""
-    buf = path.read_bytes()
-    if not buf.startswith(MCAP_MAGIC):
-        raise RuntimeError(f"{path}: not an MCAP file")
-    topics: dict[int, str] = {}
-
-    def walk(data: bytes, offset: int, end: int, top_level: bool):
-        for opcode, start, stop in _mcap_records(data, offset, end):
-            if opcode == MCAP_OP_CHANNEL:
-                (channel_id,) = struct.unpack_from("<H", data, start)
-                topic, _ = _mcap_string(data, start + 4)
-                topics[channel_id] = topic
-            elif opcode == MCAP_OP_MESSAGE:
-                channel_id, _sequence, log_time = struct.unpack_from("<HIQ", data, start)
-                yield topics.get(channel_id, f"<channel_id:{channel_id}>"), log_time
-            elif opcode == MCAP_OP_CHUNK and top_level:
-                compression, pos = _mcap_string(data, start + 28)
-                if compression:
-                    raise RuntimeError(
-                        f"{path}: MCAP chunk compression '{compression}' is not supported; "
-                        "record without compression or decompress the bag first"
-                    )
-                (records_length,) = struct.unpack_from("<Q", data, pos)
-                yield from walk(data, pos + 8, pos + 8 + records_length, False)
-            elif opcode == MCAP_OP_DATA_END and top_level:
-                return
-
-    yield from walk(buf, len(MCAP_MAGIC), len(buf), True)
-
-
-def read_topics(connection: sqlite3.Connection, db_path: Path) -> dict[int, str]:
-    try:
-        rows = connection.execute("SELECT id, name FROM topics").fetchall()
-    except sqlite3.Error as exc:
-        raise RuntimeError(f"{db_path}: failed to read topics table: {exc}") from exc
-    return {int(topic_id): str(name) for topic_id, name in rows}
+find_db_files = find_bag_files
 
 
 def audit(input_path: Path, max_gap_ms: float | None) -> dict[str, Any]:
@@ -203,24 +134,8 @@ def audit(input_path: Path, max_gap_ms: float | None) -> dict[str, Any]:
     max_gap_ns = None if max_gap_ms is None else int(max_gap_ms * NS_PER_MS)
     stats: dict[str, TopicStats] = {}
 
-    for db_path in db_files:
-        if db_path.suffix == ".mcap":
-            for topic_name, timestamp_ns in iter_mcap_timestamps(db_path):
-                stats.setdefault(topic_name, TopicStats(topic_name)).observe(timestamp_ns, max_gap_ns)
-            continue
-        uri = f"file:{db_path}?mode=ro"
-        try:
-            with sqlite3.connect(uri, uri=True) as connection:
-                topic_names = read_topics(connection, db_path)
-                rows = connection.execute(
-                    "SELECT topic_id, timestamp FROM messages ORDER BY id"
-                )
-                for topic_id, timestamp_ns in rows:
-                    topic_name = topic_names.get(int(topic_id), f"<topic_id:{topic_id}>")
-                    topic_stats = stats.setdefault(topic_name, TopicStats(topic_name))
-                    topic_stats.observe(int(timestamp_ns), max_gap_ns)
-        except sqlite3.Error as exc:
-            raise RuntimeError(f"{db_path}: failed to read messages: {exc}") from exc
+    for message in iter_messages(input_path, with_data=False):
+        stats.setdefault(message.topic, TopicStats(message.topic)).observe(message.log_time, max_gap_ns)
 
     return {
         "source": str(input_path),

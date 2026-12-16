@@ -59,8 +59,10 @@ make the first real data loop work:
 capture sensors -> record rosbag -> audit timing -> benchmark -> improve
 ```
 
-If physical hardware is not available, the repository includes a no-hardware dry
-run for validating timing and benchmark artifacts. Synthetic data is only for
+There is no hardware for now (D-0012). Until there is, the real-data loop runs on
+public datasets with a Mid-360-class LiDAR and ground truth, converted to LocaBox
+topics. The repository also includes a no-hardware dry run and a browser sensor
+sim for validating timing and benchmark artifacts. Synthetic data is only for
 tooling validation; real localization and mapping work requires real sensor
 data.
 
@@ -91,9 +93,10 @@ and produce useful outputs:
 - benchmark artifacts for accuracy, availability, latency, timing, and resources
 - RViz-based visualization plus static benchmark reports
 
-Before that, LocaBox needs Capture Hardware v0. The budget path is Mid-360S
-first: record LiDAR bags with an existing laptop or mini PC, then add ZED-F9P
-GNSS after LiDAR capture is stable.
+Hardware is deferred for now (D-0012), so the first real data comes from public
+datasets. When hardware is bought, the budget path is Mid-360S first: record
+LiDAR bags with an existing laptop or mini PC, then add ZED-F9P GNSS after LiDAR
+capture is stable.
 
 ## Repository Layout
 
@@ -125,8 +128,11 @@ LocaBox/
     purchase-shortlist-v0.md
   scripts/
     audit_rosbag_timing.py
+    bag_io.py              shared .db3 / .mcap reader and CDR decoders
+    bag_to_tum.py          pose or GNSS fix topic -> TUM trajectory
     check_capture_topics.sh
     create_synthetic_rosbag2.py
+    eval_trajectory.py     ATE / RPE / availability against a reference
     record_capture_v0.sh
     run_no_hardware_dry_run.sh
   site/
@@ -136,6 +142,7 @@ LocaBox/
     vendor/three/   three.js r171 (MIT)
   tests/
     test_audit_rosbag_timing.py
+    test_eval_trajectory.py
 ```
 
 Implementation directories such as `localization/`, `mapping/`, `ros2/`,
@@ -167,6 +174,20 @@ record one in the [Rig 3D sensor sim](https://rsasaki0109.github.io/LocaBox/rig.
 and audit the downloaded `.mcap` the same way. `audit_rosbag_timing.py` reads
 both `.db3` and uncompressed `.mcap` bags. See
 [docs/no-hardware-workflow.md](docs/no-hardware-workflow.md).
+
+Evaluate a trajectory against a reference (ATE, RPE, pose availability):
+
+```bash
+python3 scripts/bag_to_tum.py sim.mcap --topic /locabox/ground_truth/odometry --out truth.tum
+python3 scripts/bag_to_tum.py sim.mcap --topic /locabox/sensors/gnss/fix --out gnss.tum \
+  --origin 35.6812 139.7671 40.0
+python3 scripts/eval_trajectory.py gnss.tum truth.tum --align none \
+  --ref-offset -0.14 0 0.415 --out benchmarks/runs/sim-gnss
+```
+
+`--align` is `none`, `yaw` (4-DoF, for gravity-aligned odometry), or `se3`.
+The output directory gets `metrics.json`, `report.md`, `errors.csv`, and both
+trajectories in TUM format.
 
 Tests:
 
@@ -257,14 +278,13 @@ Important working documents:
 
 Near-term milestones:
 
-1. Validate the no-hardware dry run.
-2. Bring up Mid-360S with an existing laptop or mini PC.
-3. Record a real LiDAR rosbag and audit timing.
-4. Generate a LiDAR pointcloud map.
-5. Add ZED-F9P GNSS.
-6. Compare GNSS trajectory with LiDAR odometry.
-7. Localize against the generated map.
-8. Package a repeatable edge deployment path.
+1. Validate the no-hardware dry run. Done.
+2. Trajectory evaluation tooling (ATE / RPE / availability). Done.
+3. Convert a public Mid-360-class dataset with ground truth, audit and evaluate it.
+4. Run a LiDAR-inertial odometry baseline on it and generate a pointcloud map.
+5. Localize against the generated map.
+6. Package a repeatable edge deployment path.
+7. When hardware can be bought: bring up Mid-360S, record a LocaBox bag, add ZED-F9P GNSS.
 
 The long-term goal is a robust localization + mapping appliance for real-world
 robotics deployment.

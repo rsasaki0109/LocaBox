@@ -218,3 +218,26 @@ The spacer raises the LiDAR and makes the minimum mast height grow. A 400 mm
 mast must be rigid or it adds vibration. The model's FOV and optical center are
 approximate, so re-check against the real parts.
 
+## D-0012: No hardware for now; public datasets first
+
+Decision:
+Do not buy Capture Hardware v0 for now. Milestone 1 is deferred. The real-data
+path starts with public datasets that use a Mid-360-class LiDAR and have ground
+truth. They are converted to LocaBox topics, then audited and evaluated with the
+same scripts a real LocaBox bag would use.
+
+Reason:
+Buying the hardware is not possible at this time. The mapping, localization, and
+evaluation tooling can still be built against real sensor data. D-0009 to D-0011
+stay valid for when hardware is bought.
+
+Rejected alternatives:
+
+- wait for hardware before any real-data work
+- tune on the Rig 3D sim bag instead of real data (D-0008 still applies)
+
+Tradeoff:
+Public datasets have their own sensor layout, time sync, and topic names. Results
+on them do not show how the LocaBox rig, power, or thermal design behaves. LocaBox
+timing and mounting claims stay unproven until a LocaBox rig records data.
+
