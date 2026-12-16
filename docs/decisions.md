@@ -192,3 +192,29 @@ Rejected alternatives:
 Tradeoff:
 The rig is less polished and less weather-resistant, but it is much easier to
 debug and modify during first capture tests.
+
+## D-0011: LiDAR on a 40 mm spacer, antenna on a 400 mm rear mast
+
+Decision:
+Mount the Mid-360S level on a 40 mm rigid spacer near the plate center front.
+For v0.2, put the GNSS antenna on a 400 mm rear mast. Details and numbers are in
+`hardware/mount-study-v0.md`.
+
+Reason:
+A geometry check of the rig model showed that a mini PC behind the LiDAR hides
+about 3.6% of the LiDAR FOV, all of it in the near-ground band. A 200 mm antenna
+mast puts the antenna inside the +52° upper FOV edge. With the spacer and the
+taller mast, self-occlusion drops to about 0.9%.
+
+Rejected alternatives:
+
+- LiDAR directly on the plate with the recorder behind it
+- short antenna mast inside the LiDAR FOV
+- forward tilt for v0.1: it gains near-ground coverage in front but loses the
+  rear and adds a nonzero extrinsic pitch before any data shows it is needed
+
+Tradeoff:
+The spacer raises the LiDAR and makes the minimum mast height grow. A 400 mm
+mast must be rigid or it adds vibration. The model's FOV and optical center are
+approximate, so re-check against the real parts.
+

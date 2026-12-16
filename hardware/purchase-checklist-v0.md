@@ -17,6 +17,7 @@ purchase blockers.
 | inline DC switch or disconnect | controlled power | TODO |
 | aluminum plate or rigid frame | sensor mount | TODO |
 | fasteners / brackets | mount Mid-360S | TODO |
+| 40 mm LiDAR spacer (block or 4 standoffs) | lift LiDAR FOV clear of the recorder, see `mount-study-v0.md` | TODO |
 | cable ties / clamps | strain relief | TODO |
 | labels / tape | frame and cable labels | TODO |
 
@@ -36,6 +37,7 @@ purchase blockers.
 | ZED-F9P board | GNSS/PPS experiments | DEFER |
 | GNSS antenna | GNSS reception | DEFER |
 | antenna cable | GNSS mounting | DEFER |
+| 400 mm rigid antenna mast (≥12 mm rod) + plate clamp | keep antenna above LiDAR +52° FOV edge | DEFER |
 | USB/UART cable | GNSS data path | DEFER |
 
 ## Do Not Buy Yet

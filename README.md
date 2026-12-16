@@ -118,6 +118,7 @@ LocaBox/
     cost-plan-v0.md
     dataset-record-template.md
     mid360s-bringup.md
+    mount-study-v0.md
     power-network-v0.md
     purchase-checklist-v0.md
     purchase-shortlist-v0.md
@@ -231,6 +232,7 @@ Important working documents:
 - [hardware/capture-kit-v0.md](hardware/capture-kit-v0.md): first recording kit plan
 - [hardware/cost-plan-v0.md](hardware/cost-plan-v0.md): budget estimate
 - [hardware/mid360s-bringup.md](hardware/mid360s-bringup.md): Mid-360S bringup plan
+- [hardware/mount-study-v0.md](hardware/mount-study-v0.md): LiDAR spacer, antenna mast, and FOV self-occlusion study
 - [hardware/power-network-v0.md](hardware/power-network-v0.md): power and Ethernet plan
 - [hardware/purchase-checklist-v0.md](hardware/purchase-checklist-v0.md): purchase checklist
 - [hardware/purchase-shortlist-v0.md](hardware/purchase-shortlist-v0.md): purchase candidates

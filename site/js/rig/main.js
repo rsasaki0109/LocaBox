@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "../../vendor/three/OrbitControls.js";
 import { rng, cast, Sectors, buildWorld, buildSky, routePose, ROUTE, ROUTE_LEN, groundRefl } from "./world.js";
-import { DEFAULTS, PARTS, rigGeometry, buildRig, buildCart, axes } from "./model.js";
+import { DEFAULTS, PARTS, rigGeometry, buildRig, buildCart, fovCheck } from "./model.js";
 
 const $ = (id) => document.getElementById(id);
 const D2R = Math.PI / 180, NS = 1e9;
@@ -91,32 +91,18 @@ canvas.addEventListener("pointerup", e => {
 
 // FOV / extrinsic analysis for the current rig parameters
 function analyse() {
-  const g = rigGeometry(P);
-  const o = g.lidarOrigin, ct = Math.cos(g.tilt), st = Math.sin(g.tilt);
-  let total = 0, blocked = 0; const by = {};
-  for (let az = 0; az < 360; az += 1) for (let el = -7; el <= 52; el += 1) {
-    const a = az * D2R, e = el * D2R;
-    const lx = Math.cos(e) * Math.cos(a), ly = Math.cos(e) * Math.sin(a), lz = Math.sin(e);
-    const dx = ct * lx + st * lz, dy = ly, dz = -st * lx + ct * lz;
-    const w = Math.cos(e); total += w;
-    const h = cast(g.self, o[0], o[1], o[2], dx, dy, dz, 5, false);
-    if (h) { blocked += w; const k = h.prim.kind.slice(5); by[k] = (by[k] || 0) + w; }
-  }
-  const pct = (100 * blocked / total);
-  const h = P.mountH + o[2];
-  const blind = (elDeg) => elDeg >= 0 ? "never (ray points up)" : (h / Math.tan(-elDeg * D2R)).toFixed(1) + " m";
-  const front = -7 - P.tilt, back = -7 + P.tilt;
+  const r = fovCheck(P, P.mountH), g = r.geo, o = g.lidarOrigin, pct = r.pct;
+  const blind = (m) => m === Infinity ? "never (ray points up)" : m.toFixed(1) + " m";
   const rpy = (v) => v.toFixed(4);
   let html = `<table>
     <tr><th>Self-occluded FOV</th><td class="${pct > 3 ? "bad" : pct > 0.5 ? "warn" : "ok"}">${pct.toFixed(1)}%</td></tr>
-    ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><th>&nbsp;&nbsp;by ${k}</th><td>${(100 * v / total).toFixed(1)}%</td></tr>`).join("")}
-    <tr><th>Ground blind radius @ ${P.mountH.toFixed(2)} m</th><td>front ${blind(front)}<br>rear ${blind(back)}</td></tr>
+    ${Object.entries(r.by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><th>&nbsp;&nbsp;by ${k}</th><td>${v.toFixed(1)}%</td></tr>`).join("")}
+    <tr><th>Ground blind radius @ ${P.mountH.toFixed(2)} m</th><td>front ${blind(r.blindFront)}<br>rear ${blind(r.blindRear)}</td></tr>
   </table>`;
-  if (g.gnss) {
-    const dx = g.gnss[0] - o[0], dz = g.gnss[2] - o[2], dist = Math.hypot(dx, dz);
-    const el = Math.atan2(dz, Math.abs(dx)) / D2R;
-    html += `<p class="note">GNSS antenna seen from LiDAR at ${el.toFixed(0)}° elevation, ${(2 * Math.atan(0.034 / dist) / D2R).toFixed(0)}° wide.
-      ${el > 52 - (dx < 0 ? -P.tilt : P.tilt) ? "Above the upper FOV edge — no LiDAR shadow." : "Inside the LiDAR FOV — raise the mast or move it to clear the +52° edge."}</p>`;
+  if (r.antenna) {
+    const A = r.antenna;
+    html += `<p class="note">GNSS antenna seen from LiDAR at ${A.el.toFixed(0)}° elevation, ${A.width.toFixed(0)}° wide (upper FOV edge there: ${A.edge.toFixed(0)}°).
+      ${A.clear ? "Above the FOV edge — no LiDAR shadow." : "Inside the LiDAR FOV — raise the mast or move it to clear the edge."}</p>`;
   }
   $("analysis").innerHTML = html;
   const f = (v) => v.toFixed(3);
@@ -471,7 +457,7 @@ function hud() {
   let html = `<div><span>sim time</span><b>${st.t.toFixed(1)} s</b></div><div><span>zone</span><b>${zone}</b></div>
     <div><span>LiDAR returns</span><b>${Math.round(sum[1] / n * 10).toLocaleString()} pts/s</b></div>
     <div><span>return ratio</span><b>${sum[0] ? (100 * sum[1] / sum[0]).toFixed(0) : 0}%</b></div>
-    <div><span>self hits</span><b class="${sum[2] > 0 ? "warn" : ""}">${sum[1] ? (100 * sum[2] / sum[1]).toFixed(1) : 0}%</b></div>`;
+    <div><span>rays hitting rig</span><b class="${sum[0] && sum[2] / sum[0] > 0.02 ? "warn" : ""}">${sum[0] ? (100 * sum[2] / sum[0]).toFixed(1) : 0}%</b></div>`;
   if (st.gnss) {
     const f = FIX[st.gnss.type], cls = { FIX: "ok", FLOAT: "warn", SPP: "warn", NONE: "bad" }[st.gnss.type];
     html += `<div><span>GNSS</span><b class="${cls}">${f[0]}</b></div><div><span>sats used</span><b>${st.gnss.n}</b></div>
@@ -586,6 +572,12 @@ function bindRange(id, fmt, fn) {
   el.addEventListener("input", upd); if (o) o.textContent = fmt(+el.value);
 }
 function rigChanged() { rebuildHwRig(); rebuildSimRig(); }
+// hardware/mount-study-v0.md decision: level LiDAR on a 40 mm spacer, 400 mm rear antenna mast
+$("apply-study").addEventListener("click", () => {
+  const set = (id, v, ev) => { const e = $(id); e.value = v; e.dispatchEvent(new Event(ev)); };
+  set("recorder", "plate", "change"); set("tilt", 0, "input"); set("spacer", 0.04, "input"); set("mastH", 0.4, "input");
+});
+$("recorder").addEventListener("change", e => { P.recorder = e.target.value; rigChanged(); });
 $("build").addEventListener("change", e => { P.build = e.target.value; document.querySelectorAll(".v02").forEach(el => el.classList.toggle("hidden", P.build !== "v0.2")); gt.n = 0; gt.geom.setDrawRange(0, 0); rigChanged(); });
 bindRange("tilt", v => v.toFixed(0) + "°", v => { P.tilt = v; rigChanged(); });
 bindRange("spacer", v => (v * 1000).toFixed(0) + " mm", v => { P.spacer = v; rigChanged(); });

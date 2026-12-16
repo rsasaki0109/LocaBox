@@ -66,11 +66,19 @@ Use an open plate first.
 Recommended:
 
 - 3 mm to 5 mm aluminum plate
-- Mid-360S mounted near the center front
+- Mid-360S mounted near the center front (base center about 90 mm ahead of
+  plate center), level, on a 40 mm rigid spacer
 - cable exit with strain relief
-- laptop or mini PC separate from the sensor plate if needed
+- laptop or mini PC behind the LiDAR, kept below the spacer height, or off the
+  plate
 - label LiDAR forward direction on the plate
-- leave space for future ZED-F9P antenna mount
+- v0.2 GNSS antenna on a rigid 400 mm rear mast, about 140 mm behind plate
+  center
+
+The spacer and mast values come from
+[hardware/mount-study-v0.md](mount-study-v0.md). Without the spacer, a mini PC
+behind the LiDAR hides about 3.6% of the FOV. A mast under about 365 mm puts
+the antenna inside the LiDAR's +52° upper FOV edge.
 
 Avoid:
 
@@ -91,11 +99,16 @@ rig_base:
   z up
 ```
 
-Record the assumed transform:
+Record the assumed transform. Nominal values for the recommended layout:
 
 ```text
-rig_base -> lidar_link
+rig_base -> lidar_link: x 0.090  y 0.000  z 0.085  roll 0  pitch 0  yaw 0
+rig_base -> gnss_link:  x -0.140 y 0.000  z 0.415  roll 0  pitch 0  yaw 0  (v0.2)
 ```
+
+`rig_base` is the plate top center. The `lidar_link` z value assumes a 45 mm
+optical center above the LiDAR base: confirm it from the Mid-360S manual and
+re-measure on the built rig.
 
 For v0.1, a measured tape-and-angle estimate is acceptable. Replace it with a
 calibrated extrinsic after the first mapping loop works.

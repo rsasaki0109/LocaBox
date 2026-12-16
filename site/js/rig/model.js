@@ -2,7 +2,7 @@
 // Dimensions follow hardware/build-spec-v0.md (Mid-360S 65 x 65 x 60 mm, 3-5 mm aluminum plate).
 // Rig frame "rig_base": origin at the plate top center, x forward, y left, z up. Units: meters.
 import * as THREE from "three";
-import { box, cyl } from "./world.js";
+import { box, cyl, cast } from "./world.js";
 
 export const DIM = {
   plate: { sx: 0.32, sy: 0.22, t: 0.005 },
@@ -14,7 +14,7 @@ export const DIM = {
   power: { x: 0.03, y: -0.085 },
 };
 
-export const DEFAULTS = { build: "v0.2", tilt: 0, spacer: 0, mastH: 0.20 };
+export const DEFAULTS = { build: "v0.2", tilt: 0, spacer: 0, mastH: 0.20, recorder: "plate" };
 
 // Geometry derived from parameters (shared by the 3D model and the sensor simulation).
 export function rigGeometry(p) {
@@ -25,16 +25,40 @@ export function rigGeometry(p) {
   const hasGnss = p.build === "v0.2";
   const gnss = hasGnss ? [DIM.mast.x, DIM.mast.y, p.mastH + DIM.puck.h * 0.7] : null;
   // self-occluders in rig frame (yaw-only transform applied by the sim)
-  const self = [
-    box(0, 0, -DIM.plate.t, DIM.plate.sx, DIM.plate.sy, DIM.plate.t, { refl: 0.7, kind: "self:plate" }),
-    box(DIM.pc.x, DIM.pc.y, 0, DIM.pc.sx, DIM.pc.sy, DIM.pc.sz, { refl: 0.3, kind: "self:recorder" }),
-  ];
+  const self = [box(0, 0, -DIM.plate.t, DIM.plate.sx, DIM.plate.sy, DIM.plate.t, { refl: 0.7, kind: "self:plate" })];
+  if (p.recorder !== "off") self.push(box(DIM.pc.x, DIM.pc.y, 0, DIM.pc.sx, DIM.pc.sy, DIM.pc.sz, { refl: 0.3, kind: "self:recorder" }));
   if (p.spacer > 0) self.push(box(L.x, L.y, 0, 0.05, 0.05, p.spacer, { refl: 0.6, kind: "self:spacer" }));
   if (hasGnss) {
     self.push(cyl(DIM.mast.x, DIM.mast.y, DIM.mast.r, 0, p.mastH, { refl: 0.6, kind: "self:mast" }));
     self.push(cyl(DIM.mast.x, DIM.mast.y, DIM.puck.r, p.mastH, p.mastH + DIM.puck.h, { refl: 0.5, kind: "self:antenna" }));
   }
   return { lidarOrigin, tilt, gnss, self, hasGnss };
+}
+
+const D2R = Math.PI / 180;
+// LiDAR FOV check: fraction of the (cos-weighted) FOV hitting the rig itself, ground blind radius,
+// and whether the GNSS antenna sits inside the FOV. stepDeg sets the ray grid resolution.
+export function fovCheck(p, mountH = 1.0, stepDeg = 1) {
+  const g = rigGeometry(p), o = g.lidarOrigin, ct = Math.cos(g.tilt), st = Math.sin(g.tilt);
+  let total = 0, blocked = 0; const by = {};
+  for (let az = 0; az < 360; az += stepDeg) for (let el = -7; el <= 52; el += stepDeg) {
+    const a = az * D2R, e = el * D2R;
+    const lx = Math.cos(e) * Math.cos(a), ly = Math.cos(e) * Math.sin(a), lz = Math.sin(e);
+    const w = Math.cos(e); total += w;
+    const h = cast(g.self, o[0], o[1], o[2], ct * lx + st * lz, ly, -st * lx + ct * lz, 5, false);
+    if (h) { blocked += w; const k = h.prim.kind.slice(5); by[k] = (by[k] || 0) + w; }
+  }
+  for (const k in by) by[k] = 100 * by[k] / total;
+  const h = mountH + o[2];
+  const blind = (elDeg) => elDeg >= 0 ? Infinity : h / Math.tan(-elDeg * D2R);
+  let antenna = null;
+  if (g.gnss) {
+    const dx = g.gnss[0] - o[0], dz = g.gnss[2] - o[2], dist = Math.hypot(dx, dz);
+    const el = Math.atan2(dz, Math.abs(dx)) / D2R;
+    const edge = 52 + (dx < 0 ? p.tilt : -p.tilt); // upper FOV edge toward the antenna
+    antenna = { el, width: 2 * Math.atan(DIM.puck.r / dist) / D2R, edge, clear: el > edge };
+  }
+  return { pct: 100 * blocked / total, by, blindFront: blind(-7 - p.tilt), blindRear: blind(-7 + p.tilt), antenna, geo: g };
 }
 
 export const PARTS = {
@@ -117,14 +141,15 @@ export function buildRig(p) {
   lidar.add(pivot);
   add("lidar", lidar, [DIM.lidar.x, 0, p.spacer + 0.07], [0, 0, 0.14]);
 
-  // recorder
+  // recorder (on the plate, or off-plate: only a cable leaves the plate)
+  const onPlate = p.recorder !== "off";
   const pc = new THREE.Group();
   const pcb = boxMesh(DIM.pc.sx, DIM.pc.sy, DIM.pc.sz, mat(0x3a3f47, { rough: 0.5, metal: 0.2 })); pcb.position.set(DIM.pc.x, DIM.pc.y, DIM.pc.sz / 2);
   const top = boxMesh(DIM.pc.sx * 0.94, DIM.pc.sy * 0.94, 0.002, mat(0x50565f, { rough: 0.4 })); top.position.set(DIM.pc.x, DIM.pc.y, DIM.pc.sz + 0.001);
   const led = boxMesh(0.002, 0.008, 0.003, new THREE.MeshBasicMaterial({ color: 0x3ecf8e })); led.position.set(DIM.pc.x + DIM.pc.sx / 2 + 0.001, 0.035, 0.04);
   const eth = boxMesh(0.003, 0.016, 0.013, mat(0x111111)); eth.position.set(DIM.pc.x + DIM.pc.sx / 2 + 0.0015, -0.02, 0.015);
   pc.add(pcb, top, led, eth);
-  add("pc", pc, [DIM.pc.x, 0, DIM.pc.sz + 0.02], [0, 0, 0.07]);
+  if (onPlate) add("pc", pc, [DIM.pc.x, 0, DIM.pc.sz + 0.02], [0, 0, 0.07]);
 
   // power: fuse + switch + leads
   const pw = new THREE.Group();
@@ -137,7 +162,9 @@ export function buildRig(p) {
   // cables (hidden while exploded)
   const cables = new THREE.Group();
   const lz = p.spacer + 0.016;
-  cables.add(tube([[DIM.lidar.x - 0.055, 0, lz], [0.02, 0.0, lz + 0.01], [0.02, -0.03, 0.01], [DIM.pc.x + DIM.pc.sx / 2 + 0.003, -0.02, 0.015]], 0.003, 0x1b1d21));
+  cables.add(onPlate
+    ? tube([[DIM.lidar.x - 0.055, 0, lz], [0.02, 0.0, lz + 0.01], [0.02, -0.03, 0.01], [DIM.pc.x + DIM.pc.sx / 2 + 0.003, -0.02, 0.015]], 0.003, 0x1b1d21)
+    : tube([[DIM.lidar.x - 0.055, 0, lz], [0.0, 0.02, 0.006], [-0.1, 0.03, 0.004], [-0.17, 0.04, -0.01], [-0.24, 0.05, -0.05]], 0.003, 0x1b1d21));
   cables.add(tube([[DIM.lidar.x - 0.055, 0.004, lz], [0.03, -0.02, 0.012], [DIM.power.x + 0.031, DIM.power.y, 0.007]], 0.0022, 0xb33a3a));
   cables.add(tube([[DIM.power.x - 0.05, DIM.power.y, 0.007], [-0.06, DIM.power.y - 0.01, 0.006], [-0.16, -0.1, 0.004], [-0.22, -0.13, -0.02]], 0.0022, 0xb33a3a));
   root.add(cables);
@@ -158,7 +185,9 @@ export function buildRig(p) {
     ant.add(mast, puck, dome);
     add("antenna", ant, [DIM.mast.x, 0, p.mastH + 0.04], [0, 0, 0.1]);
 
-    cables.add(tube([[DIM.board.x + 0.02, DIM.board.y, 0.009], [-0.02, 0.085, 0.01], [DIM.pc.x, 0.06, 0.03]], 0.0018, 0x2b2f36));
+    cables.add(onPlate
+      ? tube([[DIM.board.x + 0.02, DIM.board.y, 0.009], [-0.02, 0.085, 0.01], [DIM.pc.x, 0.06, 0.03]], 0.0018, 0x2b2f36)
+      : tube([[DIM.board.x - 0.02, DIM.board.y + 0.01, 0.009], [-0.08, 0.095, 0.004], [-0.17, 0.09, -0.01], [-0.24, 0.08, -0.05]], 0.0018, 0x2b2f36));
     cables.add(tube([[DIM.board.x - 0.02, DIM.board.y, 0.009], [-0.1, 0.07, 0.006], [DIM.mast.x + 0.006, 0.01, 0.02], [DIM.mast.x + 0.006, 0.006, p.mastH * 0.6]], 0.0015, 0x111111));
   }
 

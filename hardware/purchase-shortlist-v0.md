@@ -94,8 +94,13 @@ Candidate:
 
 - 3 mm to 5 mm aluminum plate
 - Mid-360S bracket or simple rigid adapter
+- 40 mm rigid spacer under the LiDAR (aluminum block or standoffs; confirm the
+  Mid-360S mounting thread from the manual)
 - M3 fasteners as needed
 - cable clamps
+- v0.2: 400 mm rigid antenna mast (12 mm or thicker rod) and a plate clamp
+
+Spacer and mast sizes come from `hardware/mount-study-v0.md`.
 
 Reason:
 
