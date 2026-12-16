@@ -33,8 +33,9 @@ antenna) built from [hardware/build-spec-v0.md](hardware/build-spec-v0.md).
 - **Sensor sim**: drive the rig on a cart around a small town. The LiDAR is
   raycast with a non-repetitive pattern, the IMU is derived from the motion, and
   GNSS satellites are ray-tested against buildings, trees and an underpass, so
-  the fix drops from RTK FIX to FLOAT, single or no fix. Press Record, then open
-  the recording in the Timing Lab to audit it.
+  the fix drops from RTK FIX to FLOAT, single or no fix. Press Record to get a
+  ROS 2 bag (`.mcap` with PointCloud2, Imu, NavSatFix and ground-truth
+  odometry) and to audit its timestamps in the Timing Lab.
 
 [LocaBox Timing Lab](https://rsasaki0109.github.io/LocaBox/) runs the
 no-hardware timing dry run in the browser: generate synthetic sensor streams,
@@ -131,8 +132,10 @@ LocaBox/
   site/
     index.html      Timing Lab
     rig.html        Rig 3D + sensor sim
-    js/rig/         model, world raycaster, simulation
+    js/rig/         model, world raycaster, simulation, MCAP writer
     vendor/three/   three.js r171 (MIT)
+  tests/
+    test_audit_rosbag_timing.py
 ```
 
 Implementation directories such as `localization/`, `mapping/`, `ros2/`,
@@ -158,6 +161,18 @@ benchmarks/runs/synthetic-001/
 
 This validates the timing-audit and benchmark artifact flow only. It does not
 validate sensor behavior, localization, mapping, or synchronization quality.
+
+For a bag with real message contents (point clouds, IMU, GNSS, ground truth),
+record one in the [Rig 3D sensor sim](https://rsasaki0109.github.io/LocaBox/rig.html)
+and audit the downloaded `.mcap` the same way. `audit_rosbag_timing.py` reads
+both `.db3` and uncompressed `.mcap` bags. See
+[docs/no-hardware-workflow.md](docs/no-hardware-workflow.md).
+
+Tests:
+
+```bash
+python3 -m unittest discover -s tests
+```
 
 ### Capture Hardware Available
 

@@ -38,6 +38,22 @@ Prefer standard ROS 2 message types until a custom message is clearly necessary.
 | `/locabox/sensors/camera/<name>/camera_info` | `sensor_msgs/CameraInfo` | optional camera calibration |
 | `/locabox/sync/pps` | TBD | PPS diagnostics or event stream |
 
+## Simulation-only Topics
+
+Bags exported from the Rig 3D sensor sim (`site/rig.html`) also carry ground
+truth. Real capture bags never have it.
+
+| Topic | Type | Notes |
+| --- | --- | --- |
+| `/locabox/ground_truth/odometry` | `nav_msgs/Odometry` | `map` -> `rig_base` truth pose and body-frame twist, about 28.6 Hz |
+
+The sim's `/locabox/sensors/lidar/points` uses the `livox_ros_driver2` point
+layout: `x y z intensity` (float32), `tag line` (uint8), and `timestamp`
+(float64, ns), with a point step of 26. Points are raw (not deskewed) in
+`lidar_link`. The sim's `/locabox/sensors/lidar/imu` reports linear
+acceleration in m/s². The real Livox driver may report it in g: check before
+mixing bags.
+
 ## Output Topics
 
 | Topic | Type | Notes |

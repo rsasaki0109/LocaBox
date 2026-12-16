@@ -40,6 +40,32 @@ benchmarks/runs/synthetic-001/
 The synthetic bag has rosbag2-like SQLite tables and empty message payloads. It
 is useful for timing tooling, not for ROS 2 replay or algorithm development.
 
+## Rig 3D Sensor Sim Bag
+
+The [Rig 3D page](https://rsasaki0109.github.io/LocaBox/rig.html) can export a
+ROS 2 bag with message contents. Open the Sensor sim tab, press Record, drive,
+then press Stop and download the `.mcap`:
+
+- `/locabox/sensors/lidar/points`: raycast Mid-360-style scan, 10 Hz
+- `/locabox/sensors/lidar/imu`: 200 Hz, derived from the motion, with noise and bias
+- `/locabox/sensors/gnss/fix`: 5 Hz, only while the simulated receiver has a fix (v0.2 rig)
+- `/locabox/ground_truth/odometry`: truth pose of `rig_base` in `map`
+- `/tf_static`, `/diagnostics`
+
+Audit it like a real bag:
+
+```bash
+python3 scripts/audit_rosbag_timing.py locabox-sim-v0.2-<time>.mcap --max-gap-ms 250
+```
+
+Play it back with `ros2 bag play <file>.mcap`, or open it in Foxglove. MCAP
+storage is the rosbag2 default from ROS 2 Iron. On Humble, install
+`ros-humble-rosbag2-storage-mcap`.
+
+This bag can exercise drivers-to-audit plumbing, playback, RViz/Foxglove
+layouts, TF trees, and deskew code paths. The same rule applies as for the
+synthetic timing bag: do not tune localization or mapping on it.
+
 ## Next Data Sources
 
 After the synthetic dry run, the next useful data source should be one of:
