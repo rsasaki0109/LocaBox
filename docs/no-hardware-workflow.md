@@ -71,12 +71,12 @@ The ground truth topic makes it a check for the evaluation tools:
 ```bash
 python3 scripts/bag_to_tum.py sim.mcap --topic /locabox/ground_truth/odometry --out truth.tum
 python3 scripts/bag_to_tum.py sim.mcap --topic /locabox/sensors/gnss/fix --out gnss.tum \
-  --origin 35.6812 139.7671 40.0
+  --origin 35.6812 139.7671 40.0 --geo sphere
 python3 scripts/eval_trajectory.py gnss.tum truth.tum --align none \
   --ref-offset -0.14 0 0.415 --out benchmarks/runs/sim-gnss
 ```
 
-`--origin` is the sim map origin. `--ref-offset` moves the truth from `rig_base`
+`--origin` is the sim map origin and `--geo sphere` matches the sim's ENU model. `--ref-offset` moves the truth from `rig_base`
 to the GNSS antenna (v0.2 layout). See E-0001 in `docs/experiments.md`.
 
 ## Next Data Sources

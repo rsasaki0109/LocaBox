@@ -183,7 +183,7 @@ class BagToTumTests(unittest.TestCase):
             self.assertEqual(len(odom), 10)
             self.assertAlmostEqual(odom[4][1], 4.0)
             self.assertAlmostEqual(odom[4][0], 1_700_000_000.4, places=6)
-            fixes, info = bag_to_tum.extract(bag, "/fix", origin=origin)
+            fixes, info = bag_to_tum.extract(bag, "/fix", origin=origin, geo="sphere")
             self.assertEqual(len(fixes), 9)
             self.assertEqual(info["skipped_no_fix"], 1)
             for (t, x, y, z, *_), (_, ox, oy, oz, *__) in zip(fixes, [o for i, o in enumerate(odom) if i != 3]):

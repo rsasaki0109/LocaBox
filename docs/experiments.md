@@ -57,7 +57,7 @@ Dataset / route: one full loop of the sim world, 62.0 s, 248 m, 4 m/s,
 Command:
   python3 scripts/bag_to_tum.py loop.mcap --topic /locabox/ground_truth/odometry --out truth.tum
   python3 scripts/bag_to_tum.py loop.mcap --topic /locabox/sensors/gnss/fix --out gnss.tum \
-    --origin 35.6812 139.7671 40.0
+    --origin 35.6812 139.7671 40.0 --geo sphere
   python3 scripts/eval_trajectory.py gnss.tum truth.tum --align none \
     --ref-offset -0.14 0 0.415 --name sim-gnss-only
 ```
@@ -105,6 +105,90 @@ Failed ideas:
 Next action:
 Run the same audit and evaluation on a public Mid-360-class dataset with ground
 truth (D-0012).
+
+## E-0002: RTK-SLAM public dataset: timing audit and checkpoint accuracy
+
+```text
+ID: E-0002
+Date: 2026-12-16
+Hardware: none (public dataset, D-0012)
+Sensors: Livox Mid-360 + built-in IMU, Unicore UM980 RTK GNSS (SAPOS), PPS synced
+Dataset / route: RTK-SLAM (docs/datasets.md), all four sequences for accuracy;
+  construction_seq2 ROS 2 bag (10.5 GB, 599.5 s) for the timing audit
+Dataset record: Hugging Face Willyzw/rtk-slam-dataset ros2/construction_seq2;
+  checkpoints, rtk.txt and baseline trajectories from Willyzw/rtk-slam-eval f2921a5
+Command: see docs/datasets.md (eval_checkpoints.py --utm-zone 32
+  --height-offset 48.22, plus --lever 0 0 -0.262 for GNSS)
+```
+
+Goal:
+Run the LocaBox audit and evaluation tools on real Mid-360 + RTK data with
+independent ground truth. Check them against the dataset paper's published
+numbers.
+
+Result:
+The checkpoint evaluation reproduces the paper's Table 4 to within 0.001 m. The
+LocaBox scripts share no code with the dataset's evaluation scripts, which were
+not run. Error is the 3D RMSE at the checkpoints, no alignment (offline), then
+after SE3 alignment.
+
+| Sequence | RTK fixed | checkpoints (RTK fixed at) | RTK fixed horiz. RMSE | RTK all 3D RMSE | FAST-LIO-SAM offline / SE3 | OKVIS2-X lvig offline / SE3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stadtgarten 1 | 54% | 36 (16) | 0.157 m | 13.98 m | 0.068 / 0.066 m | 0.068 / 0.060 m |
+| Stadtgarten 2 | 40% | 19 (6) | 0.134 m | 11.99 m | 0.100 / 0.078 m | 0.092 / 0.080 m |
+| Construction 1 | 25% | 16 (3) | 0.039 m | 12.01 m | 0.248 / 0.221 m | 0.322 / 0.227 m |
+| Construction 2 | 23% | 16 (3) | 0.026 m | 14.85 m | 0.374 / 0.089 m | 0.170 / 0.081 m |
+
+Paper values: FAST-LIO-SAM offline 0.068 / 0.099 / 0.248 / 0.373 m, SE3 0.065 /
+0.077 / 0.220 / 0.089 m. RTK standalone 13.98 / 11.99 / 12.01 / 14.84 m. The
+small differences come from interpolating the estimate at the checkpoint time,
+where the reference scripts take the nearest pose.
+
+Timing audit of construction_seq2 (`audit_rosbag_timing.py`, header stamps
+checked separately):
+
+| Topic | rate | gap mean / std / max | notes |
+| --- | --- | --- | --- |
+| `/livox/points`, `/livox/lidar` | 9.807 Hz | 101.99 / 2.11 / 109.7 ms | min period 101.3 ms, never 100 |
+| `/livox/imu` | 200.000 Hz | 5.00 / 0.89 / 12.9 ms | min 0.7 ms |
+| `/gnss/fix` | 9.997 Hz | 100.03 / 2.58 / 300.0 ms | one 300 ms gap |
+| `/camera/image_raw/compressed` | 20.000 Hz | 50.00 / 1.85 / 64.0 ms | |
+
+No nonmonotonic stamps. Storage time equals the header stamp for every message.
+
+GNSS from the bag: `/gnss/fix` holds 5993 messages, 1382 with `STATUS_FIX`.
+These match `rtk.txt` status 4 one to one (same times, positions within 5e-10°).
+At the 3 checkpoints with an RTK fix, the horizontal RMSE is 0.026 m. The other
+13 checkpoints have no RTK fix within 2 s.
+
+Observations:
+- Absolute error and SE3-aligned error can differ a lot. FAST-LIO-SAM on
+  Construction 2: 0.374 m offline vs 0.089 m after alignment, with a +0.29 m
+  vertical bias. Report both. Never report only the aligned number for a
+  localization product.
+- "RTK fixed" is not always right. Under the Stadtgarten trees, 4 fixed
+  checkpoints are 0.30 to 0.38 m off horizontally (TS001, TS004, TS008, TS010).
+  Fixed-only filtering is not enough as a GNSS quality gate.
+- Non-fixed GNSS is meters to tens of meters off: DGPS 11 to 17 m horizontal
+  RMSE, float 2 to 3 m. It must not enter a fusion filter at its reported weight.
+- The bag's NavSatFix status hides float, DGPS, and single fixes as NO_FIX. This
+  is an interface gap for LocaBox (docs/interfaces.md).
+- The Mid-360 frame period is about 102 ms, not 100 ms, in this bag. The cause
+  is unknown (driver frame accumulation or a configuration). Check this on our
+  own Mid-360S once hardware exists. Do not hard-code 10 Hz in deskew or audit
+  thresholds.
+- This bag was rebuilt with header stamps as storage time. It cannot show
+  transport or recording latency. A LocaBox capture must keep both.
+
+Failed ideas:
+- Using the dataset's height corrections as given (48.5 m for GNSS) together
+  with the antenna lever arm double-counted 0.28 m. A single 48.22 m offset
+  plus the 0.262 m lever arm is consistent for GNSS and SLAM output.
+
+Next action:
+Run a LiDAR-inertial odometry baseline (FAST-LIO class) on construction_seq2
+and evaluate it with the same command. This needs a ROS 2 environment with the
+Livox driver messages.
 
 ## Planned Benchmark Scenarios
 

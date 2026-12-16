@@ -9,8 +9,9 @@ No hardware for now. Milestone 1 is deferred. The working order is:
 
 1. Trajectory evaluation tooling (`scripts/bag_to_tum.py`,
    `scripts/eval_trajectory.py`): done, validated on the Rig 3D sim bag.
-2. A public Mid-360-class dataset with ground truth, converted to LocaBox
-   topics, run through the timing audit and evaluation (Milestone 2 on real data).
+2. A public Mid-360-class dataset with ground truth, run through the timing
+   audit and evaluation (Milestone 2 on real data): done with RTK-SLAM
+   (`docs/datasets.md`, E-0002).
 3. A LiDAR-inertial odometry baseline (for example FAST-LIO) evaluated against
    that ground truth (Milestone 4 on real data).
 
