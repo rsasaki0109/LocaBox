@@ -38,6 +38,12 @@ Prefer standard ROS 2 message types until a custom message is clearly necessary.
 | `/locabox/sensors/camera/<name>/camera_info` | `sensor_msgs/CameraInfo` | optional camera calibration |
 | `/locabox/sync/pps` | TBD | PPS diagnostics or event stream |
 
+`NavSatFix.status` cannot tell RTK fixed from RTK float, DGPS, or single point.
+Public bags encode it differently. The RTK-SLAM dataset, for example, marks
+every non-RTK-fixed position as `STATUS_NO_FIX` (E-0002). LocaBox needs the
+receiver's own fix type next to the fix. That is open: a diagnostics key or a
+small custom message.
+
 ## Simulation-only Topics
 
 Bags exported from the Rig 3D sensor sim (`site/rig.html`) also carry ground

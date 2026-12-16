@@ -110,6 +110,7 @@ LocaBox/
     capture_topics_v0.txt
   docs/
     architecture.md
+    datasets.md
     decisions.md
     experiments.md
     interfaces.md
@@ -129,10 +130,12 @@ LocaBox/
   scripts/
     audit_rosbag_timing.py
     bag_io.py              shared .db3 / .mcap reader and CDR decoders
-    bag_to_tum.py          pose or GNSS fix topic -> TUM trajectory
+    bag_to_tum.py          pose or GNSS fix topic -> TUM trajectory (or raw lat/lon)
     check_capture_topics.sh
     create_synthetic_rosbag2.py
+    eval_checkpoints.py    absolute error against surveyed UTM checkpoints
     eval_trajectory.py     ATE / RPE / availability against a reference
+    geodesy.py             WGS84 ENU and UTM conversions
     record_capture_v0.sh
     run_no_hardware_dry_run.sh
   site/
@@ -142,6 +145,7 @@ LocaBox/
     vendor/three/   three.js r171 (MIT)
   tests/
     test_audit_rosbag_timing.py
+    test_eval_checkpoints.py
     test_eval_trajectory.py
 ```
 
@@ -180,7 +184,7 @@ Evaluate a trajectory against a reference (ATE, RPE, pose availability):
 ```bash
 python3 scripts/bag_to_tum.py sim.mcap --topic /locabox/ground_truth/odometry --out truth.tum
 python3 scripts/bag_to_tum.py sim.mcap --topic /locabox/sensors/gnss/fix --out gnss.tum \
-  --origin 35.6812 139.7671 40.0
+  --origin 35.6812 139.7671 40.0 --geo sphere
 python3 scripts/eval_trajectory.py gnss.tum truth.tum --align none \
   --ref-offset -0.14 0 0.415 --out benchmarks/runs/sim-gnss
 ```
@@ -188,6 +192,12 @@ python3 scripts/eval_trajectory.py gnss.tum truth.tum --align none \
 `--align` is `none`, `yaw` (4-DoF, for gravity-aligned odometry), or `se3`.
 The output directory gets `metrics.json`, `report.md`, `errors.csv`, and both
 trajectories in TUM format.
+
+For datasets whose ground truth is surveyed checkpoints instead of a trajectory,
+`scripts/eval_checkpoints.py` reports the absolute error at each checkpoint in
+UTM. See [docs/datasets.md](docs/datasets.md) for the RTK-SLAM dataset (real
+Mid-360 + RTK GNSS), and E-0002 in [docs/experiments.md](docs/experiments.md)
+for the first results.
 
 Tests:
 
@@ -259,6 +269,7 @@ Primary outputs:
 Important working documents:
 
 - [docs/architecture.md](docs/architecture.md): current system assumptions
+- [docs/datasets.md](docs/datasets.md): public datasets in use, topic and frame mapping
 - [docs/decisions.md](docs/decisions.md): decisions, rejected alternatives, tradeoffs
 - [docs/experiments.md](docs/experiments.md): benchmark log and failed ideas
 - [docs/interfaces.md](docs/interfaces.md): ROS 2 and artifact interfaces
@@ -280,7 +291,8 @@ Near-term milestones:
 
 1. Validate the no-hardware dry run. Done.
 2. Trajectory evaluation tooling (ATE / RPE / availability). Done.
-3. Convert a public Mid-360-class dataset with ground truth, audit and evaluate it.
+3. Audit and evaluate a public Mid-360-class dataset with ground truth. Done
+   for RTK-SLAM (E-0002).
 4. Run a LiDAR-inertial odometry baseline on it and generate a pointcloud map.
 5. Localize against the generated map.
 6. Package a repeatable edge deployment path.
