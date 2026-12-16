@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocaBox Timing Lab</title>
+<meta name="description" content="Play with LocaBox's synthetic rosbag2 timing dry run in the browser: generate sensor streams, inject faults, and audit timing.">
+<style>
+  :root {
+    --bg: #0f1216; --panel: #171b21; --panel2: #1e232b; --line: #2b313b;
+    --text: #e6e9ee; --muted: #9aa3af; --accent: #4fb3ff; --ok: #3ecf8e;
+    --warn: #f5b13d; --bad: #ff5c66;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", sans-serif; }
+  a { color: var(--accent); }
+  header { padding: 20px 24px 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .2px; }
+  header p { margin: 0; color: var(--muted); }
+  header .links { margin-left: auto; font-size: 13px; }
+  .tabs { display: flex; gap: 4px; padding: 8px 24px 0; }
+  .tab { background: none; border: 1px solid var(--line); border-bottom: none; color: var(--muted);
+    padding: 8px 14px; border-radius: 8px 8px 0 0; cursor: pointer; font: inherit; }
+  .tab[aria-selected="true"] { background: var(--panel); color: var(--text); }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px 24px 32px;
+    border-top: 1px solid var(--line); }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+    margin: 0 0 10px; font-weight: 600; }
+  .field { margin: 0 0 12px; }
+  .field label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .field label output { color: var(--text); font-family: var(--mono); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  select, input[type=number] { width: 100%; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 7px 12px; cursor: pointer; font: inherit; }
+  button.btn:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #04121f; border-color: var(--accent); font-weight: 600; }
+  hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
+  .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .timeline-wrap { position: relative; }
+  canvas { display: block; width: 100%; border-radius: 6px; background: #0b0e12; cursor: crosshair; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 4px; }
+  .tip { position: absolute; pointer-events: none; background: #000d; border: 1px solid var(--line);
+    padding: 4px 8px; border-radius: 4px; font: 12px var(--mono); display: none; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; white-space: normal; vertical-align: bottom; }
+  td { font-family: var(--mono); }
+  .scroll { overflow-x: auto; }
+  .badge { font: 600 11px system-ui, sans-serif; padding: 2px 7px; border-radius: 99px; }
+  .b-ok { background: #3ecf8e22; color: var(--ok); }
+  .b-warn { background: #f5b13d22; color: var(--warn); }
+  .b-bad { background: #ff5c6622; color: var(--bad); }
+  tr.pickable { cursor: pointer; }
+  tr.pickable:hover td { background: var(--panel2); }
+  tr.picked-right td { background: #3ecf8e33; }
+  tr.picked-wrong td { background: #ff5c6640; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+  .stat { background: var(--panel2); border-radius: 8px; padding: 10px 12px; }
+  .stat .k { font-size: 12px; color: var(--muted); }
+  .stat .v { font: 600 20px var(--mono); }
+  .note { color: var(--muted); font-size: 12.5px; }
+  .msg { padding: 10px 12px; border-radius: 8px; background: var(--panel2); margin-top: 10px; }
+  .hidden { display: none !important; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--panel2); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LocaBox Timing Lab</h1>
+  <p>Synthetic rosbag2 timing dry run, in your browser.</p>
+  <span class="links"><a href="https://github.com/rsasaki0109/LocaBox">GitHub</a></span>
+</header>
+
+<div class="tabs" role="tablist">
+  <button class="tab" role="tab" aria-selected="true" data-mode="lab">Playground</button>
+  <button class="tab" role="tab" aria-selected="false" data-mode="game">Fault Hunt</button>
+</div>
+
+<main>
+  <aside class="stack">
+    <section class="panel" id="lab-controls">
+      <h2>Synthetic bag</h2>
+      <div class="field">
+        <label for="preset">Topic set</label>
+        <select id="preset">
+          <option value="default">Synthetic default (GNSS + IMU + LiDAR)</option>
+          <option value="mid360s">Mid-360S capture v0</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="duration">Duration <output id="duration-o"></output></label>
+        <input type="range" id="duration" min="5" max="120" step="5" value="30">
+      </div>
+      <div class="field">
+        <label for="jitter">Jitter <output id="jitter-o"></output></label>
+        <input type="range" id="jitter" min="0" max="60" step="0.5" value="0.5">
+      </div>
+      <div class="field">
+        <label for="drop">Drop probability <output id="drop-o"></output></label>
+        <input type="range" id="drop" min="0" max="0.5" step="0.01" value="0">
+      </div>
+      <div class="field">
+        <label for="seed">Seed</label>
+        <input type="number" id="seed" value="7" min="0" step="1">
+      </div>
+      <hr>
+      <h2>Fault injection</h2>
+      <label class="check"><input type="checkbox" id="f-outage"> LiDAR outage</label>
+      <div class="field" id="f-outage-opts">
+        <label for="outage-len">Outage length <output id="outage-len-o"></output></label>
+        <input type="range" id="outage-len" min="0.2" max="5" step="0.1" value="1.5">
+      </div>
+      <label class="check"><input type="checkbox" id="f-burst"> IMU buffering bursts</label>
+      <label class="check"><input type="checkbox" id="f-drift"> GNSS rate drift (−20%)</label>
+      <hr>
+      <h2>Audit</h2>
+      <div class="field">
+        <label for="maxgap">--max-gap-ms <output id="maxgap-o"></output></label>
+        <input type="range" id="maxgap" min="20" max="1500" step="10" value="250">
+      </div>
+      <div class="row">
+        <button class="btn" id="dl-json">metrics.json</button>
+        <button class="btn" id="dl-csv">timing.csv</button>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="game-controls">
+      <h2>Fault Hunt</h2>
+      <p class="note" style="margin-top:0">A bag came back from the field. Exactly one topic is misbehaving.
+        Read the timeline and the audit, then click the faulty topic's row in the table.</p>
+      <div class="summary">
+        <div class="stat"><div class="k">Score</div><div class="v" id="g-score">0</div></div>
+        <div class="stat"><div class="k">Round</div><div class="v" id="g-round">0</div></div>
+        <div class="stat"><div class="k">Streak</div><div class="v" id="g-streak">0</div></div>
+      </div>
+      <div class="field" style="margin-top:12px">
+        <label for="g-level">Difficulty</label>
+        <select id="g-level">
+          <option value="1">Easy: obvious faults</option>
+          <option value="2" selected>Normal</option>
+          <option value="3">Hard: subtle faults, noisy bag</option>
+        </select>
+      </div>
+      <label class="check"><input type="checkbox" id="g-audit"> Show audit flags (easier)</label>
+      <button class="btn primary" id="g-next">New bag</button>
+      <div class="msg" id="g-msg">Press “New bag” to start.</div>
+    </section>
+
+    <section class="panel note">
+      Same pipeline as <code>scripts/run_no_hardware_dry_run.sh</code>:
+      <code>create_synthetic_rosbag2.py</code> → <code>audit_rosbag_timing.py</code>.
+      Payloads are empty; only storage timestamps are simulated. The browser uses its own seeded RNG,
+      so exact timestamps differ from the Python script for the same seed.
+      Synthetic bags validate tooling only — never tune localization on them.
+    </section>
+  </aside>
+
+  <div class="stack">
+    <section class="panel">
+      <div class="row" style="align-items:center;margin-bottom:10px">
+        <h2 style="margin:0;margin-right:auto">Timeline</h2>
+        <button class="btn" id="play">▶ Replay</button>
+        <select id="speed" style="width:auto">
+          <option value="1">1×</option><option value="5" selected>5×</option><option value="20">20×</option>
+        </select>
+      </div>
+      <div class="timeline-wrap">
+        <canvas id="tl" height="300"></canvas>
+        <div class="tip" id="tip"></div>
+      </div>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--accent)"></span>message</span>
+        <span><span class="sw" style="background:var(--bad)"></span>gap &gt; max(max-gap-ms, 1.5× period)</span>
+        <span><span class="sw" style="background:#ffffff55"></span>replay head</span>
+        <span>Drag on the timeline to zoom · double-click to reset</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="summary" id="summary"></div>
+    </section>
+
+    <section class="panel">
+      <h2>audit_rosbag_timing.py</h2>
+      <div class="scroll"><table id="audit"></table></div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const NS_PER_SEC = 1e9, NS_PER_MS = 1e6;
+
+const PRESETS = {
+  default: [
+    { name: "/locabox/sensors/gnss/fix", type: "sensor_msgs/msg/NavSatFix", rate: 5 },
+    { name: "/locabox/sensors/gnss/vel", type: "geometry_msgs/msg/TwistStamped", rate: 5 },
+    { name: "/locabox/sensors/imu", type: "sensor_msgs/msg/Imu", rate: 100 },
+    { name: "/locabox/sensors/lidar/points", type: "sensor_msgs/msg/PointCloud2", rate: 10 },
+    { name: "/locabox/sync/pps", type: "builtin_interfaces/msg/Time", rate: 1 },
+    { name: "/diagnostics", type: "diagnostic_msgs/msg/DiagnosticArray", rate: 1 },
+    { name: "/tf", type: "tf2_msgs/msg/TFMessage", rate: 30 },
+  ],
+  mid360s: [
+    { name: "/locabox/sensors/lidar/points", type: "sensor_msgs/msg/PointCloud2", rate: 10 },
+    { name: "/locabox/sensors/lidar/imu", type: "sensor_msgs/msg/Imu", rate: 200 },
+    { name: "/diagnostics", type: "diagnostic_msgs/msg/DiagnosticArray", rate: 1 },
+    { name: "/tf", type: "tf2_msgs/msg/TFMessage", rate: 30 },
+    { name: "/tf_static", type: "tf2_msgs/msg/TFMessage", rate: 0, once: true },
+  ],
+};
+
+// ---------- seeded RNG (mulberry32) ----------
+function rng(seed) {
+  let a = (seed >>> 0) || 1;
+  const next = () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  next.randint = (lo, hi) => lo + Math.floor(next() * (hi - lo + 1));
+  return next;
+}
+
+// ---------- generator (port of create_synthetic_rosbag2.py + faults) ----------
+function generateTimestamps(durationS, rateHz, jitterMs, dropP, r) {
+  if (durationS <= 0 || rateHz <= 0) return [];
+  const period = Math.floor(NS_PER_SEC / rateHz);
+  const jitter = Math.floor(jitterMs * NS_PER_MS);
+  const count = Math.floor(durationS * rateHz);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    if (dropP > 0 && r() < dropP) continue;
+    let t = i * period;
+    if (jitter) t += r.randint(-jitter, jitter);
+    out.push(Math.max(0, t));
+  }
+  return out.sort((x, y) => x - y);
+}
+
+// fault: { kind, topic, ... }
+function applyFault(ts, fault, durationS, rate, r) {
+  const D = durationS * NS_PER_SEC;
+  switch (fault.kind) {
+    case "outage": {
+      const len = fault.lenS * NS_PER_SEC;
+      const start = fault.startFrac * Math.max(0, D - len);
+      return ts.filter(t => t < start || t >= start + len);
+    }
+    case "outages": { // several short outages
+      let out = ts;
+      for (let k = 0; k < fault.n; k++) {
+        const len = fault.lenS * NS_PER_SEC, start = r() * Math.max(0, D - len);
+        out = out.filter(t => t < start || t >= start + len);
+      }
+      return out;
+    }
+    case "burst": { // driver buffers N messages then flushes them nearly at once
+      const out = [];
+      for (let i = 0; i < ts.length; i += fault.n) {
+        const flush = ts[Math.min(i + fault.n - 1, ts.length - 1)];
+        for (let j = i; j < Math.min(i + fault.n, ts.length); j++) out.push(flush + (j - i) * 20000);
+      }
+      return out.sort((x, y) => x - y);
+    }
+    case "drift": { // effective rate lower than nominal
+      const f = 1 + fault.amount; // stretch period
+      return ts.map(t => Math.round(t * f)).filter(t => t < D);
+    }
+    case "jitter": { // heavy extra jitter on one topic
+      const j = fault.ms * NS_PER_MS;
+      return ts.map(t => Math.max(0, t + Math.round((r() * 2 - 1) * j))).sort((x, y) => x - y);
+    }
+    case "drops": {
+      return ts.filter(() => r() >= fault.p);
+    }
+    case "dead": {
+      return ts.length ? [ts[0]] : [];
+    }
+  }
+  return ts;
+}
+
+function makeBag(cfg) {
+  const r = rng(cfg.seed);
+  const topics = PRESETS[cfg.preset].map((tp) => {
+    let ts = tp.once ? [r.randint(0, 5 * NS_PER_MS)]
+                     : generateTimestamps(cfg.duration, tp.rate, cfg.jitter, cfg.drop, r);
+    for (const f of cfg.faults || []) if (f.topic === tp.name) ts = applyFault(ts, f, cfg.duration, tp.rate, r);
+    return { ...tp, ts };
+  });
+  return { duration: cfg.duration, topics };
+}
+
+// ---------- audit (port of audit_rosbag_timing.py TopicStats) ----------
+function auditTopic(name, ts, maxGapMs) {
+  const maxGap = maxGapMs == null ? null : Math.floor(maxGapMs * NS_PER_MS);
+  let count = 0, first = null, last = null, prev = null, nonmono = 0;
+  let n = 0, mn = null, mx = null, mean = 0, m2 = 0, over = 0;
+  const gaps = [];
+  for (const t of ts) {
+    if (count === 0) first = t;
+    else if (prev !== null) {
+      const d = t - prev;
+      if (d < 0) nonmono++;
+      else {
+        n++;
+        mn = mn === null ? d : Math.min(mn, d);
+        mx = mx === null ? d : Math.max(mx, d);
+        const diff = d - mean; mean += diff / n; m2 += diff * (d - mean);
+        if (maxGap !== null && d > maxGap) { over++; gaps.push([prev, t]); }
+      }
+    }
+    count++; last = t; prev = t;
+  }
+  const durNs = first === null ? null : Math.max(0, last - first);
+  const durS = durNs === null ? null : durNs / NS_PER_SEC;
+  const rate = durS && durS > 0 && count > 1 ? (count - 1) / durS : null;
+  const std = n > 1 ? Math.sqrt(m2 / (n - 1)) : null;
+  return {
+    topic: name, count, first_ns: first, last_ns: last, duration_s: durS, rate_hz: rate,
+    gap_mean_ms: n ? mean / NS_PER_MS : null,
+    gap_std_ms: std === null ? null : std / NS_PER_MS,
+    gap_min_ms: mn === null ? null : mn / NS_PER_MS,
+    gap_max_ms: mx === null ? null : mx / NS_PER_MS,
+    nonmonotonic_count: nonmono, gaps_over_threshold: over,
+    _gaps: gaps,
+  };
+}
+
+// Python counts every interval above --max-gap-ms, so a 1 Hz topic always "fails" a 250 ms
+// threshold. For the status flag and red shading, use max(max-gap-ms, 1.5 x nominal period).
+function effGapMs(rate) { return Math.max(state.maxGap, rate > 0 ? 1500 / rate : 0); }
+function realGaps(row, rate) { const lim = effGapMs(rate) * NS_PER_MS; return row._gaps.filter(([a, b]) => b - a > lim); }
+function judge(row, nominal, once) {
+  if (once) return row.count >= 1 ? ["ok", "OK"] : ["bad", "MISSING"];
+  if (row.count === 0) return ["bad", "NO DATA"];
+  const end = state.head === null ? state.bag.duration * NS_PER_SEC : state.head;
+  if (nominal && end - row.last_ns > effGapMs(nominal) * NS_PER_MS) return ["bad", "STALLED"];
+  if (realGaps(row, nominal).length > 0) return ["bad", "GAPS"];
+  if (nominal && row.rate_hz && Math.abs(row.rate_hz - nominal) / nominal > 0.1) return ["warn", "RATE"];
+  if (row.gap_mean_ms && row.gap_std_ms > 0.25 * row.gap_mean_ms) return ["warn", "JITTER"];
+  return ["ok", "OK"];
+}
+
+const fmt = v => v === null || v === undefined ? "-" : (typeof v === "number" && !Number.isInteger(v) ? v.toFixed(3) : String(v));
+
+// ---------- state ----------
+const $ = id => document.getElementById(id);
+const state = {
+  mode: "lab", bag: null, rows: [], maxGap: 250,
+  view: [0, 1], playing: false, head: null, lastFrame: 0,
+  game: { score: 0, round: 0, streak: 0, answer: null, answered: true, fault: null },
+};
+
+function labConfig() {
+  const preset = $("preset").value;
+  const faults = [];
+  if ($("f-outage").checked) faults.push({ kind: "outage", topic: "/locabox/sensors/lidar/points", lenS: +$("outage-len").value, startFrac: 0.45 });
+  if ($("f-burst").checked) faults.push({ kind: "burst", topic: preset === "mid360s" ? "/locabox/sensors/lidar/imu" : "/locabox/sensors/imu", n: 25 });
+  if ($("f-drift").checked) for (const t of ["/locabox/sensors/gnss/fix", "/locabox/sensors/gnss/vel"]) faults.push({ kind: "drift", topic: t, amount: 0.25 });
+  return { preset, duration: +$("duration").value, jitter: +$("jitter").value, drop: +$("drop").value,
+           seed: Math.floor(+$("seed").value) || 0, faults };
+}
+
+function syncLabels() {
+  $("duration-o").textContent = $("duration").value + " s";
+  $("jitter-o").textContent = (+$("jitter").value).toFixed(1) + " ms";
+  $("drop-o").textContent = (+$("drop").value).toFixed(2);
+  $("outage-len-o").textContent = (+$("outage-len").value).toFixed(1) + " s";
+  $("maxgap-o").textContent = $("maxgap").value + " ms";
+  $("f-drift").parentElement.classList.toggle("hidden", $("preset").value === "mid360s");
+}
+
+function regenerate() {
+  syncLabels();
+  state.maxGap = +$("maxgap").value;
+  state.bag = makeBag(labConfig());
+  state.view = [0, state.bag.duration * NS_PER_SEC];
+  stopPlay();
+  reaudit();
+}
+
+function reaudit() {
+  const limit = state.head;
+  state.rows = state.bag.topics.map(t => {
+    const ts = limit === null ? t.ts : t.ts.filter(x => x <= limit);
+    return { row: auditTopic(t.name, ts, state.maxGap), topic: t };
+  });
+  renderTable(); renderSummary(); draw();
+}
+
+// ---------- table ----------
+function renderTable() {
+  const showFlags = state.mode === "lab" || $("g-audit").checked || state.game.answered;
+  const cols = ["topic", "count", "duration_s", "rate_hz", "gap_mean_ms", "gap_std_ms", "gap_max_ms", "nonmonotonic_count", "gaps_over_threshold"];
+  let h = "<thead><tr>" + cols.map(c => `<th>${c.replace(/_/g, "_<wbr>")}</th>`).join("") + (showFlags ? "<th>status</th>" : "") + "</tr></thead><tbody>";
+  // python prints sorted by topic name
+  const sorted = [...state.rows].sort((a, b) => a.row.topic < b.row.topic ? -1 : 1);
+  for (const { row, topic } of sorted) {
+    let cls = state.mode === "game" ? "pickable" : "";
+    if (state.mode === "game" && state.game.answered && state.game.picked === row.topic)
+      cls += row.topic === state.game.answer ? " picked-right" : " picked-wrong";
+    if (state.mode === "game" && state.game.answered && state.game.picked && row.topic === state.game.answer) cls += " picked-right";
+    h += `<tr class="${cls}" data-topic="${row.topic}">` + cols.map(c => `<td>${fmt(row[c])}</td>`).join("");
+    if (showFlags) { const [k, txt] = judge(row, topic.rate, topic.once); h += `<td><span class="badge b-${k}">${txt}</span></td>`; }
+    h += "</tr>";
+  }
+  $("audit").innerHTML = h + "</tbody>";
+}
+
+function renderSummary() {
+  const total = state.rows.reduce((s, r) => s + r.row.count, 0);
+  const gaps = state.rows.reduce((s, r) => s + realGaps(r.row, r.topic.rate).length, 0);
+  const worst = Math.max(0, ...state.rows.map(r => r.row.gap_max_ms || 0));
+  const flagged = state.rows.filter(r => judge(r.row, r.topic.rate, r.topic.once)[0] !== "ok").length;
+  const showFlags = state.mode === "lab" || $("g-audit").checked || state.game.answered;
+  const items = [
+    ["Topics", state.rows.length], ["Messages", total.toLocaleString()],
+    ["Real gaps", gaps], ["Worst gap", worst.toFixed(1) + " ms"],
+  ];
+  if (showFlags) items.push(["Flagged topics", flagged]);
+  $("summary").innerHTML = items.map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+}
+
+// ---------- timeline ----------
+const cv = $("tl"), ctx = cv.getContext("2d");
+const LABEL_W = 210, ROW_H = 36, TOP = 26;
+
+function resizeCanvas() {
+  const n = state.bag ? state.bag.topics.length : 5;
+  const cssH = TOP + n * ROW_H + 8;
+  const dpr = window.devicePixelRatio || 1;
+  cv.style.height = cssH + "px";
+  cv.width = Math.round(cv.clientWidth * dpr);
+  cv.height = Math.round(cssH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function xOf(t, W) { const [a, b] = state.view; return LABEL_W + (t - a) / (b - a) * (W - LABEL_W - 10); }
+function tOf(x, W) { const [a, b] = state.view; return a + (x - LABEL_W) / (W - LABEL_W - 10) * (b - a); }
+
+function draw() {
+  if (!state.bag) return;
+  resizeCanvas();
+  const W = cv.clientWidth, H = cv.clientHeight;
+  ctx.clearRect(0, 0, W, H);
+  const [a, b] = state.view, span = b - a;
+  // axis ticks
+  ctx.font = "11px ui-monospace, monospace"; ctx.fillStyle = "#9aa3af"; ctx.strokeStyle = "#232933";
+  const stepS = niceStep(span / NS_PER_SEC / 8);
+  for (let s = Math.ceil(a / NS_PER_SEC / stepS) * stepS; s * NS_PER_SEC <= b; s += stepS) {
+    const x = xOf(s * NS_PER_SEC, W);
+    ctx.beginPath(); ctx.moveTo(x, TOP - 6); ctx.lineTo(x, H); ctx.stroke();
+    ctx.fillText(+s.toFixed(3) + "s", x + 3, 14);
+  }
+  const limit = state.head;
+  state.bag.topics.forEach((tp, i) => {
+    const y = TOP + i * ROW_H;
+    ctx.fillStyle = i % 2 ? "#12161c" : "#0e1217";
+    ctx.fillRect(LABEL_W, y, W - LABEL_W, ROW_H);
+    ctx.fillStyle = "#e6e9ee"; ctx.font = "12px ui-monospace, monospace";
+    ctx.fillText(shortName(tp.name), 8, y + 15);
+    ctx.fillStyle = "#9aa3af"; ctx.font = "11px system-ui, sans-serif";
+    ctx.fillText(tp.once ? "latched" : tp.rate + " Hz", 8, y + 29);
+    // messages: bucket per pixel to keep it fast
+    const ts = tp.ts, px0 = LABEL_W, pxW = W - LABEL_W - 10;
+    const lo = lowerBound(ts, a), hi = lowerBound(ts, b + 1);
+    const dense = (hi - lo) > pxW * 1.5;
+    ctx.fillStyle = "#4fb3ff";
+    let lastPx = -1;
+    for (let k = lo; k < hi; k++) {
+      const t = ts[k]; if (limit !== null && t > limit) break;
+      const x = Math.round(xOf(t, W));
+      if (dense && x === lastPx) continue; lastPx = x;
+      ctx.fillRect(x, y + 8, 1, ROW_H - 16);
+    }
+    // gaps over threshold
+    const row = state.rows[i] && state.rows[i].row;
+    if (row && (state.mode === "lab" || $("g-audit").checked || state.game.answered)) {
+      ctx.fillStyle = "#ff5c6655";
+      for (const [g0, g1] of realGaps(row, tp.rate)) {
+        if (g1 < a || g0 > b) continue;
+        const x0 = Math.max(px0, xOf(g0, W)), x1 = Math.min(W - 10, xOf(g1, W));
+        ctx.fillRect(x0, y + 4, Math.max(2, x1 - x0), ROW_H - 8);
+      }
+    }
+  });
+  if (limit !== null) {
+    const x = xOf(limit, W);
+    ctx.fillStyle = "#ffffff55"; ctx.fillRect(x, TOP - 6, 2, H);
+  }
+  if (drag) {
+    ctx.fillStyle = "#4fb3ff22";
+    ctx.fillRect(Math.min(drag.x0, drag.x1), TOP, Math.abs(drag.x1 - drag.x0), H - TOP);
+  }
+}
+
+function niceStep(x) { const p = Math.pow(10, Math.floor(Math.log10(x))); const m = x / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; }
+function lowerBound(arr, v) { let l = 0, h = arr.length; while (l < h) { const m = (l + h) >> 1; arr[m] < v ? l = m + 1 : h = m; } return l; }
+function shortName(n) { return n.replace("/locabox/sensors/", "…/").replace("/locabox/", "…/"); }
+
+// zoom + tooltip
+let drag = null;
+cv.addEventListener("mousedown", e => { const x = e.offsetX; if (x > LABEL_W) drag = { x0: x, x1: x }; });
+cv.addEventListener("mousemove", e => {
+  if (drag) { drag.x1 = e.offsetX; draw(); }
+  const W = cv.clientWidth, i = Math.floor((e.offsetY - TOP) / ROW_H);
+  const tip = $("tip");
+  if (e.offsetX < LABEL_W || !state.bag || i < 0 || i >= state.bag.topics.length) { tip.style.display = "none"; return; }
+  const t = tOf(e.offsetX, W), ts = state.bag.topics[i].ts, k = lowerBound(ts, t);
+  const near = [ts[k - 1], ts[k]].filter(v => v !== undefined);
+  let txt = `t=${(t / NS_PER_SEC).toFixed(3)}s`;
+  if (near.length === 2) txt += `  Δ=${((near[1] - near[0]) / NS_PER_MS).toFixed(2)} ms`;
+  tip.textContent = txt; tip.style.display = "block";
+  tip.style.left = Math.min(e.offsetX + 12, W - 180) + "px"; tip.style.top = (e.offsetY + 12) + "px";
+});
+cv.addEventListener("mouseleave", () => { $("tip").style.display = "none"; });
+window.addEventListener("mouseup", () => {
+  if (!drag) return;
+  const W = cv.clientWidth, x0 = Math.min(drag.x0, drag.x1), x1 = Math.max(drag.x0, drag.x1);
+  if (x1 - x0 > 4) {
+    const t0 = tOf(x0, W), t1 = tOf(x1, W);
+    if (t1 - t0 > 1e6) state.view = [t0, t1];
+  }
+  drag = null; draw();
+});
+cv.addEventListener("dblclick", () => { state.view = [0, state.bag.duration * NS_PER_SEC]; draw(); });
+window.addEventListener("resize", draw);
+
+// ---------- replay ----------
+function stopPlay() { state.playing = false; state.head = null; $("play").textContent = "▶ Replay"; }
+$("play").addEventListener("click", () => {
+  if (state.playing) { stopPlay(); reaudit(); return; }
+  state.playing = true; state.head = 0; state.lastFrame = performance.now();
+  $("play").textContent = "■ Stop";
+  requestAnimationFrame(tick);
+});
+function tick(now) {
+  if (!state.playing) return;
+  const dt = (now - state.lastFrame) / 1000; state.lastFrame = now;
+  state.head += dt * +$("speed").value * NS_PER_SEC;
+  if (state.head >= state.bag.duration * NS_PER_SEC) { stopPlay(); reaudit(); return; }
+  reaudit();
+  requestAnimationFrame(tick);
+}
+
+// ---------- downloads ----------
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function sortKeys(o) {
+  if (Array.isArray(o)) return o.map(sortKeys);
+  if (o && typeof o === "object") return Object.fromEntries(Object.keys(o).sort().map(k => [k, sortKeys(o[k])]));
+  return o;
+}
+function fullRows() { return state.bag.topics.map(t => auditTopic(t.name, t.ts, state.maxGap)).sort((a, b) => a.topic < b.topic ? -1 : 1); }
+$("dl-json").addEventListener("click", () => {
+  const rows = fullRows().map(({ _gaps, ...r }) => r);
+  const out = { source: "browser://locabox-timing-lab", database_files: ["synthetic.db3"],
+    timestamp_source: "rosbag2 messages.timestamp storage time", max_gap_ms: state.maxGap, topics: rows };
+  download("metrics.json", JSON.stringify(sortKeys(out), null, 2) + "\n", "application/json");
+});
+$("dl-csv").addEventListener("click", () => {
+  const f = ["topic", "count", "duration_s", "rate_hz", "gap_mean_ms", "gap_std_ms", "gap_min_ms", "gap_max_ms", "nonmonotonic_count", "gaps_over_threshold"];
+  const lines = [f.join(",")].concat(fullRows().map(r => f.map(k => r[k] === null ? "" : r[k]).join(",")));
+  download("timing.csv", lines.join("\r\n") + "\r\n", "text/csv");
+});
+
+// ---------- game ----------
+const FAULTS = {
+  1: [
+    { kind: "outage", lenS: 3, desc: "dropped out completely for ~3 s (cable or driver restart)" },
+    { kind: "dead", desc: "published once and then went silent" },
+    { kind: "drops", p: 0.5, desc: "lost about half of its messages" },
+  ],
+  2: [
+    { kind: "outage", lenS: 0.8, desc: "had a short ~0.8 s outage" },
+    { kind: "drift", amount: 0.3, desc: "ran ~25% slower than its nominal rate" },
+    { kind: "burst", n: 20, desc: "was buffered by the driver and flushed in bursts" },
+    { kind: "drops", p: 0.25, desc: "lost about a quarter of its messages" },
+  ],
+  3: [
+    { kind: "outages", n: 3, lenS: 0.35, desc: "had three brief outages (~0.35 s each)" },
+    { kind: "drift", amount: 0.13, desc: "ran ~12% slower than nominal" },
+    { kind: "burst", n: 6, desc: "was flushed in small bursts of 6" },
+    { kind: "jitter", ms: 35, desc: "had heavy timestamp jitter (±35 ms)" },
+  ],
+};
+
+function newRound() {
+  const g = state.game, lvl = +$("g-level").value;
+  const seed = (Math.random() * 1e9) | 0, r = rng(seed);
+  const preset = r() < 0.6 ? "default" : "mid360s";
+  const candidates = PRESETS[preset].filter(t => !t.once && (lvl > 1 || t.rate >= 1));
+  const target = candidates[Math.floor(r() * candidates.length)];
+  let pool = FAULTS[lvl];
+  if (target.rate <= 1) pool = pool.filter(f => f.kind !== "burst" && f.kind !== "jitter");
+  const fault = { ...pool[Math.floor(r() * pool.length)], topic: target.name, startFrac: 0.15 + r() * 0.7 };
+  if (fault.kind === "outage" && target.rate <= 1) fault.lenS = Math.max(fault.lenS, 2.6);
+  if (fault.kind === "outages" && target.rate <= 1) { fault.kind = "outage"; fault.lenS = 2.6; fault.desc = "had a ~2.6 s outage"; }
+  const cfg = { preset, duration: lvl === 1 ? 20 : 30, jitter: lvl === 3 ? 4 : 0.5, drop: lvl === 3 ? 0.01 : 0, seed, faults: [fault] };
+  state.bag = makeBag(cfg);
+  state.view = [0, cfg.duration * NS_PER_SEC];
+  state.maxGap = +$("maxgap").value;
+  Object.assign(g, { answer: target.name, answered: false, picked: null, fault });
+  g.round++;
+  $("g-round").textContent = g.round;
+  $("g-msg").textContent = "Which topic is faulty? Click its row in the audit table.";
+  stopPlay(); reaudit();
+}
+
+$("audit").addEventListener("click", e => {
+  const tr = e.target.closest("tr[data-topic]");
+  const g = state.game;
+  if (!tr || state.mode !== "game" || g.answered) return;
+  g.picked = tr.dataset.topic; g.answered = true;
+  const right = g.picked === g.answer;
+  if (right) { g.streak++; g.score += 100 * +$("g-level").value + 20 * (g.streak - 1) - ($("g-audit").checked ? 50 : 0); }
+  else g.streak = 0;
+  $("g-score").textContent = g.score; $("g-streak").textContent = g.streak;
+  $("g-msg").innerHTML = (right ? "✅ Correct! " : `❌ Not quite. `) +
+    `<code>${g.answer}</code> ${g.fault.desc}.`;
+  reaudit();
+});
+$("g-next").addEventListener("click", newRound);
+$("g-audit").addEventListener("change", () => reaudit());
+
+// ---------- mode + wiring ----------
+document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b === btn));
+  state.mode = btn.dataset.mode;
+  $("lab-controls").classList.toggle("hidden", state.mode !== "lab");
+  $("game-controls").classList.toggle("hidden", state.mode !== "game");
+  if (state.mode === "lab") regenerate();
+  else if (state.game.round === 0) { state.game.answered = true; newRound(); }
+  else reaudit();
+}));
+["preset", "duration", "jitter", "drop", "seed", "f-outage", "outage-len", "f-burst", "f-drift"]
+  .forEach(id => $(id).addEventListener("input", regenerate));
+$("maxgap").addEventListener("input", () => { syncLabels(); state.maxGap = +$("maxgap").value; reaudit(); });
+
+regenerate();
+</script>
+</body>
+</html>

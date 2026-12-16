@@ -1,5 +1,9 @@
 # LocaBox
 
+[![LocaBox Timing Lab demo: replaying synthetic sensor streams with injected faults, zooming into a LiDAR outage, and the Fault Hunt game](site/assets/timing-lab.gif)](https://rsasaki0109.github.io/LocaBox/)
+
+**[▶ Play the Timing Lab in your browser](https://rsasaki0109.github.io/LocaBox/)**
+
 LocaBox is a localization + mapping appliance platform for real-world robotics.
 
 It aims to be a box that connects GNSS, LiDAR, cameras, and IMU, then produces
@@ -14,6 +18,14 @@ operational robotics:
 - Mapping appliance
 - Multi-sensor fusion system
 - Spatial AI compute platform
+
+## Try It In The Browser
+
+[LocaBox Timing Lab](https://rsasaki0109.github.io/LocaBox/) runs the
+no-hardware timing dry run in the browser: generate synthetic sensor streams,
+inject faults (LiDAR outage, IMU buffering, GNSS rate drift), replay them, and
+see the `audit_rosbag_timing.py` table update live. The Fault Hunt tab is a
+small game: find the misbehaving topic in a field bag. Source: [site/](site/).
 
 ## Current Status
 
@@ -95,6 +107,8 @@ LocaBox/
     create_synthetic_rosbag2.py
     record_capture_v0.sh
     run_no_hardware_dry_run.sh
+  site/
+    index.html
 ```
 
 Implementation directories such as `localization/`, `mapping/`, `ros2/`,
