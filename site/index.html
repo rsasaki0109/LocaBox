@@ -347,6 +347,8 @@ function realGaps(row, rate) { const lim = effGapMs(rate) * NS_PER_MS; return ro
 function judge(row, nominal, once) {
   if (once) return row.count >= 1 ? ["ok", "OK"] : ["bad", "MISSING"];
   if (row.count === 0) return ["bad", "NO DATA"];
+  const end = state.head === null ? state.bag.duration * NS_PER_SEC : state.head;
+  if (nominal && end - row.last_ns > effGapMs(nominal) * NS_PER_MS) return ["bad", "STALLED"];
   if (realGaps(row, nominal).length > 0) return ["bad", "GAPS"];
   if (nominal && row.rate_hz && Math.abs(row.rate_hz - nominal) / nominal > 0.1) return ["warn", "RATE"];
   if (row.gap_mean_ms && row.gap_std_ms > 0.25 * row.gap_mean_ms) return ["warn", "JITTER"];

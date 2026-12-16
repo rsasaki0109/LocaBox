@@ -1,5 +1,9 @@
 # LocaBox
 
+[![LocaBox Timing Lab demo: replaying synthetic sensor streams with injected faults, zooming into a LiDAR outage, and the Fault Hunt game](site/assets/timing-lab.gif)](https://rsasaki0109.github.io/LocaBox/)
+
+**[▶ Play the Timing Lab in your browser](https://rsasaki0109.github.io/LocaBox/)**
+
 LocaBox is a localization + mapping appliance platform for real-world robotics.
 
 It aims to be a box that connects GNSS, LiDAR, cameras, and IMU, then produces
