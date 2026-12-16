@@ -190,6 +190,64 @@ Run a LiDAR-inertial odometry baseline (FAST-LIO class) on construction_seq2
 and evaluate it with the same command. This needs a ROS 2 environment with the
 Livox driver messages.
 
+## E-0003: FAST-LIO baseline on RTK-SLAM construction_seq2
+
+```text
+ID: E-0003
+Date: 2026-12-16
+Hardware: none (public dataset, D-0012); 4-core cloud container, no GPU
+Dataset / route: RTK-SLAM construction_seq2 (599.5 s, 0.39 km, outdoor + indoor hall)
+Software: ROS 2 Jazzy, upstream FAST-LIO ROS2 branch cc3c9e8 (two build patches,
+  docs/lio-baseline.md), config configs/fast_lio/mid360_rtkslam.yaml
+Command: scripts/run_lio_on_bag.sh (real-time replay, /livox/lidar CustomMsg +
+  /livox/imu), then scripts/eval_checkpoints.py (docs/lio-baseline.md)
+```
+
+Goal:
+Get the first LiDAR-inertial odometry number on real Mid-360 data, scored with
+the same checkpoints as E-0002.
+
+Result:
+FAST-LIO ran in real time at about 40% of one core and produced 5871 poses for
+5878 LiDAR frames. Two runs gave the same trajectory to within 1.4 µm. The
+odometry frame is not georeferenced, so the absolute error needs an alignment.
+
+| Evaluation | 3D RMSE | horizontal RMSE | vertical bias |
+| --- | --- | --- | --- |
+| SE3 aligned to the 16 checkpoints (shape only) | 0.047 m | | |
+| aligned to RTK fixes of the first 30 s (21 m of travel) | 0.202 m | 0.155 m | −0.103 m |
+| aligned to RTK fixes of the first 60 s (25 m of travel) | 0.136 m | 0.103 m | −0.082 m |
+| aligned to all 1382 RTK fixes (offline, uses the future) | 0.085 m | 0.053 m | +0.040 m |
+
+Indoor checkpoints with the 60 s alignment: 3D RMSE 0.156 m (11 points).
+For reference on the same checkpoints (E-0002): FAST-LIO-SAM with RTK fusion
+0.374 m offline and 0.089 m after SE3 alignment; OKVIS2-X lvig 0.170 m and
+0.081 m. RTK alone is 14.85 m.
+
+Observations:
+- Plain FAST-LIO, initialized with one minute of RTK and then running without
+  GNSS through the hall, beats the published RTK-fused FAST-LIO-SAM on this
+  sequence's absolute error (0.136 m vs 0.374 m). One sequence only: do not
+  generalize yet.
+- Most of the remaining error is the alignment from a short GNSS segment. A
+  small heading error grows with distance. That points at the LocaBox fusion
+  question: keep using GNSS after start-up, but only fixes that pass a
+  consistency check against the odometry (E-0002 shows false RTK fixes).
+- With all fixes, the anchor residual is 0.139 m against 0.021 m for the first
+  60 s. Some later fixed epochs disagree with a rigid odometry track by
+  decimeters. Either odometry drift or bad fixes; not separated yet.
+- `ros2 run` and `ros2 bag record` did not stop on SIGINT in this container.
+  The run script starts the node binary directly and falls back to SIGTERM.
+
+Failed ideas:
+- Reporting only the SE3-aligned number (0.047 m). It hides the georeferencing
+  error that a localization product actually has.
+
+Next action:
+- Run the same baseline on the other three sequences (download 13 to 17 GB each).
+- Add a simple GNSS + LIO fusion with a fix consistency gate and compare it with
+  the start-up-only alignment.
+
 ## Planned Benchmark Scenarios
 
 Start with a small matrix that can be repeated often:

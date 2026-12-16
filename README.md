@@ -108,12 +108,14 @@ LocaBox/
   configs/
     capture_topics_mid360s_v0.txt
     capture_topics_v0.txt
+    fast_lio/mid360_rtkslam.yaml
   docs/
     architecture.md
     datasets.md
     decisions.md
     experiments.md
     interfaces.md
+    lio-baseline.md
     no-hardware-workflow.md
     roadmap.md
   hardware/
@@ -127,6 +129,8 @@ LocaBox/
     power-network-v0.md
     purchase-checklist-v0.md
     purchase-shortlist-v0.md
+  ros2/
+    livox_ros_driver/      Livox CustomMsg definitions only, for bag replay
   scripts/
     audit_rosbag_timing.py
     bag_io.py              shared .db3 / .mcap reader and CDR decoders
@@ -137,6 +141,7 @@ LocaBox/
     eval_trajectory.py     ATE / RPE / availability against a reference
     geodesy.py             WGS84 ENU and UTM conversions
     record_capture_v0.sh
+    run_lio_on_bag.sh      replay a bag into FAST-LIO and record its odometry
     run_no_hardware_dry_run.sh
   site/
     index.html      Timing Lab
@@ -149,7 +154,7 @@ LocaBox/
     test_eval_trajectory.py
 ```
 
-Implementation directories such as `localization/`, `mapping/`, `ros2/`,
+Implementation directories such as `localization/`, `mapping/`,
 `deployment/`, and `visualization/` should be added when actual working artifacts
 belong there.
 
@@ -197,7 +202,8 @@ For datasets whose ground truth is surveyed checkpoints instead of a trajectory,
 `scripts/eval_checkpoints.py` reports the absolute error at each checkpoint in
 UTM. See [docs/datasets.md](docs/datasets.md) for the RTK-SLAM dataset (real
 Mid-360 + RTK GNSS), and E-0002 in [docs/experiments.md](docs/experiments.md)
-for the first results.
+for the first results. The FAST-LIO baseline is in
+[docs/lio-baseline.md](docs/lio-baseline.md) (E-0003).
 
 Tests:
 
@@ -271,6 +277,7 @@ Important working documents:
 - [docs/architecture.md](docs/architecture.md): current system assumptions
 - [docs/datasets.md](docs/datasets.md): public datasets in use, topic and frame mapping
 - [docs/decisions.md](docs/decisions.md): decisions, rejected alternatives, tradeoffs
+- [docs/lio-baseline.md](docs/lio-baseline.md): FAST-LIO baseline setup, run, and evaluation
 - [docs/experiments.md](docs/experiments.md): benchmark log and failed ideas
 - [docs/interfaces.md](docs/interfaces.md): ROS 2 and artifact interfaces
 - [docs/no-hardware-workflow.md](docs/no-hardware-workflow.md): synthetic dry run path
@@ -293,7 +300,8 @@ Near-term milestones:
 2. Trajectory evaluation tooling (ATE / RPE / availability). Done.
 3. Audit and evaluate a public Mid-360-class dataset with ground truth. Done
    for RTK-SLAM (E-0002).
-4. Run a LiDAR-inertial odometry baseline on it and generate a pointcloud map.
+4. Run a LiDAR-inertial odometry baseline on it (FAST-LIO, E-0003: done for one
+   sequence) and generate a pointcloud map.
 5. Localize against the generated map.
 6. Package a repeatable edge deployment path.
 7. When hardware can be bought: bring up Mid-360S, record a LocaBox bag, add ZED-F9P GNSS.

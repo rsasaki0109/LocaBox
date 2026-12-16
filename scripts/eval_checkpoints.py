@@ -87,6 +87,42 @@ def lookup(est: list[tuple], times: list[float], t: float, max_dt: float, interp
     return est[best][1:4], abs(est[best][0] - t), est[best][4]
 
 
+def anchor_transform(est_ant: list[tuple], fixes: list[tuple], until_s: float | None, max_dt: float, interp_gap: float):
+    """SE3 fit of the estimate's antenna track onto GNSS fixes (UTM), using fixes up to until_s after the first one."""
+    times = [r[0] for r in est_ant]
+    pairs = []
+    t0 = fixes[0][0] if fixes else 0.0
+    for f in fixes:
+        if until_s is not None and f[0] - t0 > until_s:
+            break
+        hit = lookup(est_ant, times, f[0], max_dt, interp_gap)
+        if hit:
+            pairs.append((hit[0], f[1:4]))
+    if len(pairs) < 3:
+        raise SystemExit(f"anchor: only {len(pairs)} fixes overlap the estimate")
+    c = pairs[0][1]
+    est_l = [tuple(e[k] - c[k] for k in range(3)) for e, _ in pairs]
+    ref_l = [tuple(r[k] - c[k] for k in range(3)) for _, r in pairs]
+    q, tr = align(est_l, ref_l, "se3")
+    resid = []
+    for e, r in zip(est_l, ref_l):
+        m = qrot(q, e)
+        resid.append(math.sqrt(sum((m[k] + tr[k] - r[k]) ** 2 for k in range(3))))
+    info = {"fixes_used": len(pairs), "residual": stats(resid),
+            "extent_m": max(math.hypot(r[0] - c[0], r[1] - c[1]) for _, r in pairs),
+            "yaw_deg": math.degrees(2 * math.atan2(q[2], q[3]))}
+    return (q, tr, c), info
+
+
+def apply_transform(est: list[tuple], transform) -> list[tuple]:
+    q, tr, c = transform
+    out = []
+    for t, e, n, h, status in est:
+        m = qrot(q, (e - c[0], n - c[1], h - c[2]))
+        out.append((t, m[0] + tr[0] + c[0], m[1] + tr[1] + c[1], m[2] + tr[2] + c[2], status))
+    return out
+
+
 def evaluate(est: list[tuple], checkpoints: list[dict[str, Any]], max_dt: float = 2.0, interp_gap: float = 2.5,
              min_status: int | None = None) -> dict[str, Any]:
     if min_status is not None:
@@ -193,6 +229,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--max-dt", type=float, default=2.0, help="Nearest-pose tolerance when not interpolating (s).")
     p.add_argument("--interp-gap", type=float, default=2.5, help="Interpolate across estimate gaps up to this (s).")
     p.add_argument("--min-status", type=int, help="lla only: ignore fixes with status below this.")
+    p.add_argument("--anchor", type=Path,
+                   help="lla GNSS file: rigidly align a tum estimate to these fixes before evaluation "
+                        "(GNSS initialization of an odometry frame).")
+    p.add_argument("--anchor-lever", type=float, nargs=3, default=[0.0, 0.0, 0.0], metavar=("X", "Y", "Z"),
+                   help="Body-frame offset from the estimate point to the GNSS antenna.")
+    p.add_argument("--anchor-until", type=float, help="Use only fixes in the first N seconds of the anchor file.")
+    p.add_argument("--anchor-min-status", type=int, default=0, help="Ignore anchor fixes below this status.")
     p.add_argument("--name", default="checkpoints")
     p.add_argument("--out", type=Path)
     return p.parse_args()
@@ -204,7 +247,21 @@ def main() -> int:
         raise SystemExit("--origin is required for a TUM estimate")
     est = read_estimate(args.estimate, args.format, tuple(args.origin) if args.origin else None,
                         args.utm_zone, args.height_offset, tuple(args.lever))
+    anchor_info = None
+    if args.anchor:
+        if args.format != "tum":
+            raise SystemExit("--anchor needs a tum estimate")
+        est_ant = read_estimate(args.estimate, "tum", tuple(args.origin), args.utm_zone, args.height_offset,
+                                tuple(args.anchor_lever))
+        fixes = [f for f in read_estimate(args.anchor, "lla", None, args.utm_zone, args.height_offset, (0.0, 0.0, 0.0))
+                 if f[4] is None or f[4] >= args.anchor_min_status]
+        transform, anchor_info = anchor_transform(est_ant, fixes, args.anchor_until, args.max_dt, args.interp_gap)
+        est = apply_transform(est, transform)
     result = evaluate(est, read_checkpoints(args.checkpoints), args.max_dt, args.interp_gap, args.min_status)
+    if anchor_info:
+        result["anchor"] = {"file": str(args.anchor), "until_s": args.anchor_until, **anchor_info}
+        print(f"  anchored on {anchor_info['fixes_used']} fixes within {anchor_info['extent_m']:.1f} m of the first, "
+              f"residual RMSE {anchor_info['residual']['rmse']:.3f} m, yaw {anchor_info['yaw_deg']:.1f} deg")
     s3, sh, sa = result["error_3d"], result["error_horizontal"], result.get("error_3d_se3_aligned")
     print(f"{args.name}: matched {result['matched']}/{result['checkpoints']} checkpoints")
     if s3["rmse"] is not None:

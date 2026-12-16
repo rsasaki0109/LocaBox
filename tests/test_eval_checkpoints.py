@@ -119,6 +119,50 @@ class CheckpointTests(unittest.TestCase):
             self.assertTrue((out / "report.md").exists() and (out / "checkpoints.csv").exists())
 
 
+class AnchorTests(unittest.TestCase):
+    def test_anchor_recovers_unreferenced_odometry_frame(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            base_lever, ant_lever = (-0.07, -0.02, -0.17), (0.02, -0.02, 0.09)
+            yaw0, off = math.radians(40.0), (12.0, -7.0, 0.5)  # odometry frame vs ENU
+            qf = (0.0, 0.0, math.sin(yaw0 / 2), math.cos(yaw0 / 2))
+            tum, fixes = [], ["# timestamp lat lon alt status"]
+            cps = ["point_id,easting,northing,height,timestamp"]
+            for i in range(401):
+                t = 100.0 + i * 0.1
+                a = i * 0.01
+                p = (20.0 * math.sin(a), 15.0 * (1 - math.cos(a)), 0.2 * a)  # true ENU body position
+                yaw = math.atan2(15.0 * math.sin(a), 20.0 * math.cos(a))
+                q = (0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2))
+                # odometry pose = inverse frame transform of the true pose
+                inv = (0.0, 0.0, -qf[2], qf[3])
+                po = ec.qrot(inv, tuple(p[k] - off[k] for k in range(3)))
+                qo = (0.0, 0.0, math.sin((yaw - yaw0) / 2), math.cos((yaw - yaw0) / 2))
+                tum.append(f"{t:.1f} {po[0]} {po[1]} {po[2]} {qo[0]} {qo[1]} {qo[2]} {qo[3]}")
+                if i <= 150:  # GNSS only at the start
+                    d = ec.qrot(q, ant_lever)
+                    lat, lon, h = geodesy.enu_to_lla(p[0] + d[0], p[1] + d[1], p[2] + d[2], ORIGIN)
+                    fixes.append(f"{t:.1f} {lat:.11f} {lon:.11f} {h:.5f} 0")
+                if i % 50 == 25:
+                    d = ec.qrot(q, base_lever)
+                    lat, lon, h = geodesy.enu_to_lla(p[0] + d[0], p[1] + d[1], p[2] + d[2], ORIGIN)
+                    e, n = geodesy.lla_to_utm(lat, lon, 32)
+                    cps.append(f"C{i},{e:.4f},{n:.4f},{h:.4f},{t:.1f}")
+            (tmp / "odo.tum").write_text("\n".join(tum) + "\n")
+            (tmp / "gnss.lla").write_text("\n".join(fixes) + "\n")
+            (tmp / "cp.csv").write_text("\n".join(cps) + "\n")
+            out = tmp / "out"
+            subprocess.run([sys.executable, str(REPO / "scripts" / "eval_checkpoints.py"), str(tmp / "odo.tum"),
+                            str(tmp / "cp.csv"), "--origin", *map(str, ORIGIN), "--utm-zone", "32",
+                            "--lever", *map(str, base_lever), "--anchor", str(tmp / "gnss.lla"),
+                            "--anchor-lever", *map(str, ant_lever), "--out", str(out)], check=True, capture_output=True)
+            m = json.loads((out / "metrics.json").read_text())
+            self.assertEqual(m["matched"], 8)
+            self.assertEqual(m["anchor"]["fixes_used"], 151)
+            self.assertAlmostEqual(m["anchor"]["yaw_deg"], 40.0, delta=0.01)
+            self.assertLess(m["error_3d"]["max"], 0.002)
+
+
 class BagToLlaTests(unittest.TestCase):
     def test_navsatfix_lla_output(self):
         with tempfile.TemporaryDirectory() as tmp:
