@@ -170,3 +170,7 @@ or leave it empty to use the first fix.
 
 On construction_seq2 this gives the same 0.106 m as the script (E-0006).
 
+## Next: Maps
+
+`docs/mapping.md` builds a georeferenced point cloud map from the scans and the
+fused trajectory, and localizes later runs on it (E-0007).
