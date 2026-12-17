@@ -339,8 +339,8 @@ past data, like the paper's "Online" column.
 | Construction 2 | 0.136 m | 0.106 m (0.058) | 0.439 / 0.373 m |
 | mean | 0.735 m | 0.195 m | 0.252 / 0.197 m |
 
-All checkpoints are covered (the output starts once the fixes span 10 m, 10 to
-24 s after the start). Python runtime is about 1 s per sequence.
+All checkpoints are covered (the output starts once the fixes span 10 m, 18 to
+25 s after the start). Python runtime is about 1 s per sequence.
 
 Ablations, same data:
 
