@@ -300,8 +300,8 @@ Near-term milestones:
 2. Trajectory evaluation tooling (ATE / RPE / availability). Done.
 3. Audit and evaluate a public Mid-360-class dataset with ground truth. Done
    for RTK-SLAM (E-0002).
-4. Run a LiDAR-inertial odometry baseline on it (FAST-LIO, E-0003: done for one
-   sequence) and generate a pointcloud map.
+4. Run a LiDAR-inertial odometry baseline on it. Done: FAST-LIO on all four
+   RTK-SLAM sequences (E-0004). Next: GNSS + LIO fusion, then a pointcloud map.
 5. Localize against the generated map.
 6. Package a repeatable edge deployment path.
 7. When hardware can be bought: bring up Mid-360S, record a LocaBox bag, add ZED-F9P GNSS.
