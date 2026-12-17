@@ -241,3 +241,29 @@ Public datasets have their own sensor layout, time sync, and topic names. Result
 on them do not show how the LocaBox rig, power, or thermal design behaves. LocaBox
 timing and mounting claims stay unproven until a LocaBox rig records data.
 
+## D-0013: Loosely coupled GNSS + LIO fusion with gating
+
+Decision:
+The first fusion baseline keeps the LIO (FAST-LIO) unchanged. It estimates one
+drifting 6-DoF transform from the odometry frame to the map with an error-state
+Kalman filter. RTK fixes update it. Each fix must pass a chi-square gate. After
+an outage, several fixes must also agree with each other through the
+odometry. Yaw drifts with distance; roll and pitch barely do.
+
+Reason:
+E-0004 showed LIO alone drifts in open areas and E-0002 showed RTK fixes can be
+wrong. This design fixes the drift (E-0005) with a few hundred lines of
+standard-library Python, keeps the LIO a replaceable component, and works with
+any odometry that publishes a pose.
+
+Rejected alternatives:
+
+- tightly coupled GNSS in the LIO filter: more accurate in principle, but it
+  forks the LIO code before a baseline exists
+- trusting the receiver's fix flag: E-0002 and E-0005 show it is not enough
+- pose-graph smoothing: better offline numbers, but LocaBox needs an online pose first
+
+Tradeoff:
+The odometry is not corrected by GNSS, so LIO map drift stays in the map. A
+constant-bias false fix after a long outage can still get in.
+

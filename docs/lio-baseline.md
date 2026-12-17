@@ -15,7 +15,16 @@ first 60 s of RTK fixes, then no GNSS):
 | Construction 1 | 0.264 m | 0.248 m |
 | Construction 2 | 0.136 m | 0.373 m |
 
-LIO alone is strong indoors and drifts in the open park. GNSS fusion is needed.
+LIO alone is strong indoors and drifts in the open park. GNSS fusion
+(`scripts/fuse_gnss_odom.py`, D-0013, E-0005) brings the mean over the four
+sequences from 0.735 m to 0.195 m, online:
+
+| Sequence | FAST-LIO + GNSS fusion | FAST-LIO-SAM online (paper) |
+| --- | --- | --- |
+| Stadtgarten 1 | 0.158 m | 0.162 m |
+| Stadtgarten 2 | 0.239 m | 0.150 m |
+| Construction 1 | 0.277 m | 0.256 m |
+| Construction 2 | 0.106 m | 0.439 m |
 
 ## Setup (Ubuntu 24.04, ROS 2 Jazzy)
 
@@ -92,3 +101,24 @@ python3 scripts/eval_checkpoints.py $run/trajectory.tum $E/ground_truth/$s.csv -
 
 `--lever` moves the IMU pose to the base center (the checkpoint reference).
 `--anchor-lever` moves it to the GNSS antenna for the alignment.
+
+## GNSS + LIO Fusion
+
+`scripts/fuse_gnss_odom.py` fuses the odometry with GNSS fixes (D-0013). It is
+causal: each output pose uses only earlier data.
+
+```bash
+python3 scripts/fuse_gnss_odom.py $run/trajectory.tum $run/gnss.lla --origin $origin \
+  --antenna-lever 0.023 -0.023 0.090 --out $run/fused/fused.tum
+python3 scripts/eval_checkpoints.py $run/fused/fused.tum $E/ground_truth/$s.csv --origin $origin \
+  --utm-zone 32 --height-offset 48.22 --lever -0.073 -0.023 -0.172
+```
+
+Outputs: `fused.tum` (body pose in ENU around `--origin`), `fused.json`
+(summary and parameters), and `fused_fixes.csv` (one row per tested fix:
+innovation, predicted std, chi-square value, accepted). Read the CSV when a
+result looks wrong. Both E-0005 design changes came from it.
+
+To feed every fix regardless of receiver status, extract with
+`bag_to_tum.py --format lla --min-status -1` and pass `--min-status -1`.
+

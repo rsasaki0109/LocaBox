@@ -16,7 +16,9 @@ No hardware for now. Milestone 1 is deferred. The working order is:
    that ground truth (Milestone 4 on real data): FAST-LIO on all four
    RTK-SLAM sequences done (`docs/lio-baseline.md`, E-0003, E-0004).
 4. GNSS + LIO fusion with a fix consistency gate, scored on the same
-   sequences. Next.
+   sequences: done (`scripts/fuse_gnss_odom.py`, D-0013, E-0005).
+5. Score the fusion unchanged on a second dataset, then port it to a ROS 2 node
+   publishing `/locabox/pose`.
 
 Milestone 1 resumes when hardware can be bought.
 
