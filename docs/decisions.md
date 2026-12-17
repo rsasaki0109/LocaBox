@@ -267,3 +267,34 @@ Tradeoff:
 The odometry is not corrected by GNSS, so LIO map drift stays in the map. A
 constant-bias false fix after a long outage can still get in.
 
+
+## D-0014: Map-based localization by scan-to-map ICP on the LIO odometry
+
+Decision:
+The map is built offline from the FAST-LIO scans placed with the fused
+GNSS + LIO poses (D-0013), so it is georeferenced. A later run is localized
+on it by point-to-plane ICP of each scan against the planar part of the
+map. The LIO odometry gives the prediction. A match is used only if enough
+points fit and the correction is small. Otherwise the odometry carries the
+pose. GNSS gives only the start position. A yaw search finds the heading.
+
+Reason:
+It reuses the LIO and the map tooling, needs no GNSS indoors, and E-0007 shows
+it reaches the fusion's accuracy (about 0.1 m) with a single fix. It is a few
+hundred lines of numpy and scipy and runs faster than real time.
+
+Rejected alternatives:
+
+- NDT matching: needs tuning the cell size to the scene. Point-to-plane on
+  planar map points is enough in built environments.
+- relocalizing inside FAST-LIO with a loaded map: ties localization to one LIO
+  implementation
+- global place recognition (scan context and similar): not needed while a
+  start fix or a given start pose exists
+
+Tradeoff:
+The map error (fusion error plus LIO drift where there was no GNSS) passes
+straight into the localization. A corrected scan does not correct the odometry
+itself, and a wrong match that passes the gates moves the frame by up to
+0.5 m and 3°. The planar filter also removes useful structure in vegetated
+areas.

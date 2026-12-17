@@ -19,7 +19,10 @@ No hardware for now. Milestone 1 is deferred. The working order is:
    sequences: done (`scripts/fuse_gnss_odom.py`, D-0013, E-0005).
 5. Port the fusion to a ROS 2 node publishing `/locabox/pose`: done
    (`ros2/locabox_fusion`, E-0006).
-6. Score the fusion unchanged on a second dataset. This needs a manual
+6. Build a georeferenced pointcloud map from the fused trajectory and localize
+   later runs against it: done (`scripts/build_map.py`,
+   `scripts/localize_on_map.py`, D-0014, E-0007).
+7. Score the fusion unchanged on a second dataset. This needs a manual
    download (M3DGR or i2Nav-Robot are on OneDrive / Alipan, which the build
    container cannot reach).
 

@@ -109,6 +109,7 @@ LocaBox/
     capture_topics_mid360s_v0.txt
     capture_topics_v0.txt
     fast_lio/mid360_rtkslam.yaml
+    fast_lio/mid360_rtkslam_scans.yaml   same, with /cloud_registered_body for mapping
   docs/
     architecture.md
     datasets.md
@@ -116,6 +117,7 @@ LocaBox/
     experiments.md
     interfaces.md
     lio-baseline.md
+    mapping.md
     no-hardware-workflow.md
     roadmap.md
   hardware/
@@ -136,13 +138,16 @@ LocaBox/
     audit_rosbag_timing.py
     bag_io.py              shared .db3 / .mcap reader and CDR decoders
     bag_to_tum.py          pose or GNSS fix topic -> TUM trajectory (or raw lat/lon)
+    build_map.py           scans + fused poses -> georeferenced PCD map
     check_capture_topics.sh
     create_synthetic_rosbag2.py
     eval_checkpoints.py    absolute error against surveyed UTM checkpoints
     eval_trajectory.py     ATE / RPE / availability against a reference
     fuse_gnss_odom.py      causal GNSS + odometry fusion with fix gating
     geodesy.py             WGS84 ENU and UTM conversions
+    localize_on_map.py     scan-to-map ICP localization on a prior map
     make_fusion_replay_bag.py  odometry bag + GNSS fixes -> replay bag for the node
+    pcd_map.py             PCD I/O, voxel filter, scans from bags (numpy)
     record_capture_v0.sh
     run_fusion_on_bag.sh   replay a bag through the fusion node and record /locabox/pose
     run_lio_on_bag.sh      replay a bag into FAST-LIO and record its odometry
@@ -208,7 +213,8 @@ For datasets whose ground truth is surveyed checkpoints instead of a trajectory,
 UTM. See [docs/datasets.md](docs/datasets.md) for the RTK-SLAM dataset (real
 Mid-360 + RTK GNSS), and E-0002 in [docs/experiments.md](docs/experiments.md)
 for the first results. The FAST-LIO baseline is in
-[docs/lio-baseline.md](docs/lio-baseline.md) (E-0003).
+[docs/lio-baseline.md](docs/lio-baseline.md) (E-0003). Map building and
+localization on a prior map are in [docs/mapping.md](docs/mapping.md) (E-0007).
 
 Tests:
 
@@ -283,6 +289,7 @@ Important working documents:
 - [docs/datasets.md](docs/datasets.md): public datasets in use, topic and frame mapping
 - [docs/decisions.md](docs/decisions.md): decisions, rejected alternatives, tradeoffs
 - [docs/lio-baseline.md](docs/lio-baseline.md): FAST-LIO baseline setup, run, and evaluation
+- [docs/mapping.md](docs/mapping.md): point cloud map building and localization on a prior map
 - [docs/experiments.md](docs/experiments.md): benchmark log and failed ideas
 - [docs/interfaces.md](docs/interfaces.md): ROS 2 and artifact interfaces
 - [docs/no-hardware-workflow.md](docs/no-hardware-workflow.md): synthetic dry run path
@@ -309,8 +316,10 @@ Near-term milestones:
    RTK-SLAM sequences (E-0004).
 5. GNSS + LIO fusion with fix gating. Done: 0.195 m mean 3D error online on
    RTK-SLAM (E-0005). Also runs as a ROS 2 node publishing `/locabox/pose`
-   (E-0006). Next: a second dataset, a pointcloud map.
-6. Localize against the generated map.
+   (E-0006). Next: a second dataset.
+6. Build a georeferenced pointcloud map and localize against it. Done: 0.098 m
+   3D error on Construction 2 against the Construction 1 map with one GNSS fix
+   at the start (E-0007). Next: a ROS 2 node, maps from several runs.
 7. Package a repeatable edge deployment path.
 8. When hardware can be bought: bring up Mid-360S, record a LocaBox bag, add ZED-F9P GNSS.
 

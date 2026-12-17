@@ -434,6 +434,82 @@ Next action:
 - Score the fusion on a second dataset without changing anything (needs a
   manual download, docs/datasets.md).
 
+## E-0007: Point cloud map and localization on a prior map
+
+```text
+ID: E-0007
+Date: 2026-12-17
+Hardware: none (public dataset, D-0012)
+Dataset / route: RTK-SLAM construction_seq1 and construction_seq2 (same site)
+Software: FAST-LIO with /cloud_registered_body (configs/fast_lio/mid360_rtkslam_scans.yaml),
+  scripts/build_map.py, scripts/localize_on_map.py (D-0014)
+Command: see docs/mapping.md
+```
+
+Goal:
+Build a georeferenced map from one run and localize the other run on it
+without GNSS after the start. Score against the checkpoints.
+
+Result:
+3D RMSE at the checkpoints (horizontal in brackets).
+
+| Run, map | LIO, 60 s GNSS start-up | GNSS + LIO fusion | map localization, 1 fix |
+| --- | --- | --- | --- |
+| Construction 2 on the Construction 1 map | 0.136 m | 0.106 m (0.058) | 0.098 m (0.047) |
+| Construction 1 on the Construction 2 map | 0.269 m | 0.309 m (0.077) | 0.236 m (0.100) |
+| Construction 1 without MS0004 | 0.109 m | 0.075 m (0.044) | 0.099 m (0.064) |
+
+Construction 2 by environment: indoor 0.097 m, outdoor 0.119 m, transition
+0.058 m.
+
+- **Maps:** 2.5 M (Construction 1) and 2.1 M (Construction 2) points at
+  10 cm, built in about 1 min each.
+- **Start search:** found the heading in both runs (inlier ratio 0.71 and
+  0.83). It moved the pose 0.13 m and 0.12 m from the first fix.
+- **Matches:** 5850 of 5861 scans were used on Construction 2 and 7208 of
+  7246 on Construction 1. Runtime was 92 s and 111 s, about 6× real time in
+  Python on 4 cores.
+
+Observations:
+- **One fix is enough.** On Construction 2, localization with a single start
+  fix is as accurate as GNSS + LIO fusion with every RTK fix. It has no
+  outage to recover from, and it works the same indoors.
+- **The map sets the floor.** The Construction 2 map comes from a fusion with
+  0.058 m horizontal error. Localizing Construction 1 on it gives 0.064 m
+  horizontal (without MS0004), worse than that run's own fusion. The
+  Construction 1 map has the larger vertical error (E-0005), but Construction 2
+  on it still reaches 0.098 m. Why that vertical error does not show up
+  there was not checked.
+- **MS0004 in Construction 1 is an outlier for every method:**
+
+  | Method | error at MS0004 |
+  | --- | --- |
+  | map localization | 0.86 m |
+  | fusion | 1.20 m |
+  | paper FAST-LIO-SAM offline | 0.73 m |
+  | paper FAST-LIO-SAM online | 0.97 m |
+
+  The direction is the same each time (north and up). The same mark in
+  Construction 2 gives 0.12 m. This most likely comes from the ground truth
+  (rig not on the mark at that timestamp), so the row without MS0004 is
+  given too.
+- **Matches drop in the open courtyard.** Inlier ratio falls to about 0.6 at
+  90 to 150 s in Construction 1. 33 matches were rejected there, and the
+  odometry carried the pose.
+- **FAST-LIO is not deterministic under load.** The Construction 1 run made
+  for this (with a 13 GB download in parallel) has 7256 poses against 7280 in
+  E-0004, and differs by up to 4 m. The fusion was rerun on it (0.309 m
+  instead of 0.277 m). Construction 2, run on an idle machine, matched E-0004
+  to the bit.
+
+Next action:
+- Run the localizer as a ROS 2 node next to FAST-LIO, publishing
+  `/locabox/pose` like the fusion node.
+- Use the map and GNSS together: map matches where the map is good, fixes
+  where they pass the gate.
+- Rebuild maps from several runs, or with pose-graph smoothing, to lower the
+  map error.
+
 ## Planned Benchmark Scenarios
 
 Start with a small matrix that can be repeated often:

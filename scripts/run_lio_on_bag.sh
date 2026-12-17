@@ -4,7 +4,8 @@
 # Usage:
 #   scripts/run_lio_on_bag.sh --bag data/rtk-slam/construction_seq2 \
 #     --ws ~/lio_ws --config configs/fast_lio/mid360_rtkslam.yaml \
-#     --out benchmarks/runs/rtk-slam-construction_seq2-fast-lio [--rate 1.0]
+#     --out benchmarks/runs/rtk-slam-construction_seq2-fast-lio [--rate 1.0] \
+#     [--record-topic /cloud_registered_body ...]
 #
 # The workspace must contain FAST_LIO built against the message package in
 # ros2/livox_ros_driver (see docs/lio-baseline.md). Writes <out>/odom_bag
@@ -14,6 +15,7 @@ set -euo pipefail
 rate=1.0
 lidar_topic=/livox/lidar
 imu_topic=/livox/imu
+record_topics=(/Odometry)
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --bag) bag="$2"; shift 2 ;;
@@ -23,6 +25,7 @@ while [[ $# -gt 0 ]]; do
     --rate) rate="$2"; shift 2 ;;
     --lidar-topic) lidar_topic="$2"; shift 2 ;;
     --imu-topic) imu_topic="$2"; shift 2 ;;
+    --record-topic) record_topics+=("$2"); shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -47,7 +50,7 @@ ros2_cli=("$ros_python" "$(command -v ros2)")
 rm -rf "$out/odom_bag"
 "$ws/install/fast_lio/lib/fast_lio/fastlio_mapping" --ros-args --params-file "$config" > "$out/fastlio.log" 2>&1 &
 lio_pid=$!
-"${ros2_cli[@]}" bag record -s sqlite3 -o "$out/odom_bag" /Odometry > "$out/record.log" 2>&1 &
+"${ros2_cli[@]}" bag record -s sqlite3 -o "$out/odom_bag" "${record_topics[@]}" > "$out/record.log" 2>&1 &
 rec_pid=$!
 trap 'kill -INT $rec_pid $lio_pid 2>/dev/null || true' EXIT
 sleep 5

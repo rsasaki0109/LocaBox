@@ -4,7 +4,7 @@
 Standard library only. MCAP support covers unchunked files and uncompressed
 chunks. Also contains a small CDR reader and decoders for the pose-like
 messages LocaBox evaluates (Odometry, PoseStamped, PoseWithCovarianceStamped,
-NavSatFix).
+NavSatFix) and a PointCloud2 decoder that returns the raw point buffer.
 """
 
 from __future__ import annotations
@@ -150,6 +150,9 @@ class Cdr:
     def i8(self) -> int:
         return self._read("b", 1)
 
+    def u8(self) -> int:
+        return self._read("B", 1)
+
     def u16(self) -> int:
         return self._read("H", 2)
 
@@ -220,3 +223,34 @@ def decode_navsatfix(data: bytes) -> Fix:
     status = cdr.i8()
     cdr.u16()  # service
     return Fix(stamp, frame, status, cdr.f64(), cdr.f64(), cdr.f64())
+
+
+class Cloud(NamedTuple):
+    stamp: int
+    frame_id: str
+    width: int
+    height: int
+    fields: dict[str, tuple[int, int]]  # name -> (byte offset, PointField datatype)
+    point_step: int
+    data: bytes  # width * height * point_step bytes, little-endian
+
+
+def decode_pointcloud2(data: bytes) -> Cloud:
+    """Decode a sensor_msgs/PointCloud2. Use numpy on Cloud.data to read the fields."""
+    cdr = Cdr(data)
+    stamp, frame = cdr.header()
+    height, width = cdr.u32(), cdr.u32()
+    fields = {}
+    for _ in range(cdr.u32()):
+        name = cdr.string()
+        offset = cdr.u32()
+        datatype = cdr.u8()
+        cdr.u32()  # count
+        fields[name] = (offset, datatype)
+    if cdr.u8():
+        raise RuntimeError("big-endian point clouds are not supported")
+    point_step = cdr.u32()
+    cdr.u32()  # row_step
+    length = cdr.u32()
+    payload = cdr.data[cdr.offset : cdr.offset + length]
+    return Cloud(stamp, frame, width, height, fields, point_step, payload)
