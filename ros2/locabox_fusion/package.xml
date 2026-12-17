@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>locabox_fusion</name>
+  <version>0.1.0</version>
+  <description>LocaBox GNSS + odometry fusion node (scripts/fuse_gnss_odom.py, D-0013).</description>
+  <maintainer email="noreply@example.com">LocaBox</maintainer>
+  <license>MIT</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>diagnostic_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

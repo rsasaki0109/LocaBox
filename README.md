@@ -131,6 +131,7 @@ LocaBox/
     purchase-shortlist-v0.md
   ros2/
     livox_ros_driver/      Livox CustomMsg definitions only, for bag replay
+    locabox_fusion/        rclpy node: GNSS + odometry fusion -> /locabox/pose
   scripts/
     audit_rosbag_timing.py
     bag_io.py              shared .db3 / .mcap reader and CDR decoders
@@ -141,7 +142,9 @@ LocaBox/
     eval_trajectory.py     ATE / RPE / availability against a reference
     fuse_gnss_odom.py      causal GNSS + odometry fusion with fix gating
     geodesy.py             WGS84 ENU and UTM conversions
+    make_fusion_replay_bag.py  odometry bag + GNSS fixes -> replay bag for the node
     record_capture_v0.sh
+    run_fusion_on_bag.sh   replay a bag through the fusion node and record /locabox/pose
     run_lio_on_bag.sh      replay a bag into FAST-LIO and record its odometry
     run_no_hardware_dry_run.sh
   site/
@@ -305,7 +308,8 @@ Near-term milestones:
 4. Run a LiDAR-inertial odometry baseline on it. Done: FAST-LIO on all four
    RTK-SLAM sequences (E-0004).
 5. GNSS + LIO fusion with fix gating. Done: 0.195 m mean 3D error online on
-   RTK-SLAM (E-0005). Next: a second dataset, a ROS 2 node, a pointcloud map.
+   RTK-SLAM (E-0005). Also runs as a ROS 2 node publishing `/locabox/pose`
+   (E-0006). Next: a second dataset, a pointcloud map.
 6. Localize against the generated map.
 7. Package a repeatable edge deployment path.
 8. When hardware can be bought: bring up Mid-360S, record a LocaBox bag, add ZED-F9P GNSS.

@@ -122,3 +122,51 @@ result looks wrong. Both E-0005 design changes came from it.
 To feed every fix regardless of receiver status, extract with
 `bag_to_tum.py --format lla --min-status -1` and pass `--min-status -1`.
 
+## ROS 2 Fusion Node
+
+`ros2/locabox_fusion` runs the same filter (`GnssOdomFusion` in
+`scripts/fuse_gnss_odom.py`, symlinked into the package) as an rclpy node.
+
+| | |
+| --- | --- |
+| subscribes | `/Odometry` (`nav_msgs/Odometry`, any odometry frame), `/gnss/fix` (`sensor_msgs/NavSatFix`) |
+| publishes | `/locabox/pose` (`PoseWithCovarianceStamped` in `map`, ENU around `origin`), `/locabox/diagnostics` at 1 Hz, TF `map` -> odometry frame (`camera_init` for FAST-LIO) |
+| parameters | `ros2/locabox_fusion/config/rtk_slam.yaml`: topics, `origin` (empty: first fix), `antenna_lever`, `min_status`, filter settings |
+
+The pose covariance is the uncertainty of the map -> odometry transform only.
+It does not include odometry noise. Diagnostics report `tracking`,
+`GNSS outage: odometry only` (no fix used for 5 s), or `waiting` (before
+initialization), with the seconds since the last used fix and the frame std.
+
+Build into the FAST-LIO workspace. Run colcon on the ROS Python, like the
+`ros2` CLI:
+
+```bash
+ln -s $PWD/ros2/locabox_fusion ~/lio_ws/src/
+cd ~/lio_ws && source /opt/ros/jazzy/setup.bash
+/usr/bin/python3.12 -m colcon build --packages-select locabox_fusion
+```
+
+Live, run it next to FAST-LIO:
+
+```bash
+ros2 run locabox_fusion gnss_odom_fusion --ros-args \
+  --params-file ros2/locabox_fusion/config/rtk_slam.yaml
+```
+
+Offline test without rerunning LIO: merge the recorded odometry bag and the
+fixes into one replay bag, play it through the node, and score `/locabox/pose`:
+
+```bash
+/usr/bin/python3.12 scripts/make_fusion_replay_bag.py $run/odom_bag $run/gnss.lla $run/replay
+ROS_PYTHON=/usr/bin/python3.12 scripts/run_fusion_on_bag.sh --bag $run/replay --ws ~/lio_ws \
+  --params ros2/locabox_fusion/config/rtk_slam.yaml --out $run/node --rate 4
+python3 scripts/eval_checkpoints.py $run/node/fused.tum $E/ground_truth/$s.csv --origin $origin \
+  --utm-zone 32 --height-offset 48.22 --lever -0.073 -0.023 -0.172
+```
+
+`origin` in the YAML is the construction_seq2 origin. Change it per sequence,
+or leave it empty to use the first fix.
+
+On construction_seq2 this gives the same 0.106 m as the script (E-0006).
+
