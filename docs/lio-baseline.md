@@ -3,7 +3,19 @@
 The first odometry baseline is upstream
 [FAST-LIO](https://github.com/hku-mars/FAST_LIO) (ROS 2 branch) with
 almost no changes. It is the reference that LocaBox localization work has to
-beat. Results are in `docs/experiments.md` (E-0003).
+beat. Results are in `docs/experiments.md` (E-0003, E-0004).
+
+Summary (RTK-SLAM, 3D RMSE at surveyed checkpoints, odometry aligned on the
+first 60 s of RTK fixes, then no GNSS):
+
+| Sequence | FAST-LIO | FAST-LIO-SAM with RTK (paper) |
+| --- | --- | --- |
+| Stadtgarten 1 | 1.506 m | 0.068 m |
+| Stadtgarten 2 | 1.032 m | 0.099 m |
+| Construction 1 | 0.264 m | 0.248 m |
+| Construction 2 | 0.136 m | 0.373 m |
+
+LIO alone is strong indoors and drifts in the open park. GNSS fusion is needed.
 
 ## Setup (Ubuntu 24.04, ROS 2 Jazzy)
 

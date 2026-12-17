@@ -228,7 +228,7 @@ Observations:
 - Plain FAST-LIO, initialized with one minute of RTK and then running without
   GNSS through the hall, beats the published RTK-fused FAST-LIO-SAM on this
   sequence's absolute error (0.136 m vs 0.374 m). One sequence only: do not
-  generalize yet.
+  generalize yet. (E-0004: it does not generalize to the park sequences.)
 - Most of the remaining error is the alignment from a short GNSS segment. A
   small heading error grows with distance. That points at the LocaBox fusion
   question: keep using GNSS after start-up, but only fixes that pass a
@@ -245,8 +245,71 @@ Failed ideas:
 
 Next action:
 - Run the same baseline on the other three sequences (download 13 to 17 GB each).
+  Done in E-0004.
 - Add a simple GNSS + LIO fusion with a fix consistency gate and compare it with
   the start-up-only alignment.
+
+## E-0004: FAST-LIO baseline on all four RTK-SLAM sequences
+
+```text
+ID: E-0004
+Date: 2026-12-17
+Hardware: none (public dataset, D-0012); 4-core cloud container
+Dataset / route: RTK-SLAM, all four ROS 2 sequences (10.5 to 30.3 GB each)
+Software: as E-0003 (FAST-LIO ROS2 cc3c9e8, configs/fast_lio/mid360_rtkslam.yaml)
+Command: per sequence: audit_rosbag_timing.py, bag_to_tum.py --format lla,
+  run_lio_on_bag.sh, eval_checkpoints.py as in docs/lio-baseline.md
+```
+
+Goal:
+Check whether the E-0003 result on construction_seq2 holds on the other
+sequences.
+
+Result:
+It does not hold in the park. FAST-LIO alone is good in the construction hall
+and drifts by meters in the park.
+
+3D / horizontal RMSE at the checkpoints. "start-up" aligns the odometry on the
+RTK fixes of the first 30 or 60 s, then runs without GNSS. "all fixes" uses
+every RTK fix of the run (offline).
+
+| Sequence | SE3 aligned | start-up 30 s | start-up 60 s | all fixes | FAST-LIO-SAM offline / SE3 (paper) |
+| --- | --- | --- | --- | --- | --- |
+| Stadtgarten 1 (26.7 min) | 0.460 m | 1.366 / 0.803 m | 1.506 / 0.823 m | 0.546 / 0.520 m | 0.068 / 0.065 m |
+| Stadtgarten 2 (14.6 min) | 0.222 m | 2.598 / 1.025 m | 1.032 / 1.010 m | 0.318 / 0.209 m | 0.099 / 0.077 m |
+| Construction 1 (12.4 min) | 0.210 m | 0.280 / 0.150 m | 0.264 / 0.123 m | 0.241 / 0.097 m | 0.248 / 0.220 m |
+| Construction 2 (10.0 min) | 0.047 m | 0.202 / 0.155 m | 0.136 / 0.103 m | 0.085 / 0.053 m | 0.373 / 0.089 m |
+
+Timing audit (all four bags): LiDAR 9.81 to 9.86 Hz (period about 101.5 ms in
+every bag), IMU 200 Hz, GNSS 10 Hz, camera 20 Hz, no nonmonotonic stamps.
+Stadtgarten 1 has one IMU gap of 334 ms and one LiDAR gap of 431 ms at 1181 s,
+while the rig stood still. FAST-LIO went through it. In Stadtgarten 2 the
+LiDAR stream runs 58 s past the end of the IMU stream.
+
+Observations:
+- In the park, FAST-LIO drifts. Stadtgarten 2: the horizontal error grows almost
+  linearly, all of it to the south, from 0.01 m to 1.77 m over 15 min (about
+  0.4% of the 0.46 km path). Stadtgarten 1: the error rises from 0.07 m to
+  1.2 m between 480 and 700 s and stays there. Open lawns and trees give the
+  LiDAR weak constraints.
+- In the hall, LiDAR geometry is strong and LIO alone matches or beats the
+  RTK-fused FAST-LIO-SAM.
+- Using all RTK fixes for a rigid alignment helps but cannot remove drift
+  (0.55 m in Stadtgarten 1). A rigid alignment of the whole run is not fusion.
+  The paper's FAST-LIO-SAM, which fuses RTK over time, stays under 0.1 m in
+  the park.
+- So the E-0003 conclusion was a single-sequence accident. LocaBox needs real
+  GNSS + LIO fusion, with the fix consistency gate from E-0002. LIO carries the
+  indoor and canopy segments. GNSS removes drift whenever a trustworthy fix
+  exists.
+- Stadtgarten 1 shows a vertical bias of −0.92 m with the 60 s start-up
+  alignment. Leveling from a short, nearly flat anchor segment is weak in
+  pitch and roll. The fusion should use gravity from the IMU, not only GNSS
+  positions, to level the frame.
+
+Next action:
+GNSS + LIO fusion baseline: a pose-graph or filter that adds RTK fixes to the
+FAST-LIO odometry with a consistency gate. Score it on the same four sequences.
 
 ## Planned Benchmark Scenarios
 
