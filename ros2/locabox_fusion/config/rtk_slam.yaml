@@ -1,0 +1,11 @@
+# GNSS + odometry fusion for the RTK-SLAM dataset with FAST-LIO (docs/lio-baseline.md).
+gnss_odom_fusion:
+  ros__parameters:
+    odom_topic: /Odometry
+    fix_topic: /gnss/fix
+    # ENU map origin. Leave empty to use the first usable fix.
+    origin: [48.863295684, 9.326655137, 342.76]  # construction_seq2
+    # body (odometry child frame) -> GNSS antenna, from calib/calib.yaml
+    antenna_lever: [0.023, -0.023, 0.090]
+    min_status: 0
+    map_frame: map

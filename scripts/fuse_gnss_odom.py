@@ -178,116 +178,168 @@ def interp_pose(odom, times, t):
     return tuple(pa[k] + w * (pb[k] - pa[k]) for k in range(3)), qa if w < 0.5 else qb
 
 
-def fuse(odom, fixes, lever, sigma_h=0.02, sigma_v=0.04, k_pos=0.03, k_yaw=math.radians(0.05),
-         k_tilt=math.radians(0.002), q_time=0.001, gate=0.999, init_span=10.0, init_max_resid=0.1,
-         min_fix_interval=1.0, reacquire_after=5.0, confirm=5, rel_gate=4.0):
-    times = [o[0] for o in odom]
-    r_meas = diag([sigma_h ** 2, sigma_h ** 2, sigma_v ** 2])
-    chi2 = CHI2_3DOF[gate]
+class GnssOdomFusion:
+    """Incremental fusion, usable offline (fuse()) and in a ROS 2 node.
 
-    def antenna(t):
-        pose = interp_pose(odom, times, t)
-        if pose is None:
+    Feed fixes with add_fix() as they arrive and odometry with add_odom(). A fix is
+    processed when the first odometry sample after it arrives, so its antenna position
+    can be interpolated. add_odom() returns the fused body pose (t, position, quaternion)
+    in ENU, or None before initialization.
+    """
+
+    def __init__(self, lever, sigma_h=0.02, sigma_v=0.04, k_pos=0.03, k_yaw=math.radians(0.05),
+                 k_tilt=math.radians(0.002), q_time=0.001, gate=0.999, init_span=10.0, init_max_resid=0.1,
+                 min_fix_interval=1.0, reacquire_after=5.0, confirm=5, rel_gate=4.0, history_s=10.0):
+        self.lever = lever
+        self.sigma_h, self.sigma_v = sigma_h, sigma_v
+        self.k_pos, self.k_yaw, self.k_tilt, self.q_time = k_pos, k_yaw, k_tilt, q_time
+        self.gate, self.chi2 = gate, CHI2_3DOF[gate]
+        self.init_span, self.init_max_resid = init_span, init_max_resid
+        self.min_fix_interval, self.reacquire_after = min_fix_interval, reacquire_after
+        self.confirm, self.rel_gate, self.history_s = confirm, rel_gate, history_s
+        self.r_meas = diag([sigma_h ** 2, sigma_h ** 2, sigma_v ** 2])
+        self.odom, self.times, self.queue = [], [], []
+        self.filt, self.start_t, self.init = None, None, []
+        self.used = self.rejected = self.fixes_total = 0
+        self.gaps, self.log, self.pending = [], [], []
+        self.prev_fix_t = self.last_t = self.last_used = None
+        self.last_p = None
+
+    @property
+    def initialized(self) -> bool:
+        return self.filt is not None
+
+    def add_fix(self, t, z_enu):
+        self.fixes_total += 1
+        self.queue.append((t, z_enu))
+
+    def add_odom(self, t, p, q):
+        self.odom.append((t, p, q))
+        self.times.append(t)
+        while self.queue and self.queue[0][0] < t:
+            self._process_fix(*self.queue.pop(0))
+        if self.times[0] < t - self.history_s:
+            k = next(i for i, tt in enumerate(self.times) if tt >= t - self.history_s)
+            del self.odom[:k], self.times[:k]
+        if self.filt is None or t < self.start_t:
             return None
-        p, q = pose
-        d = qrot(q, lever)
-        return (p[0] + d[0], p[1] + d[1], p[2] + d[2])
+        self._predict(t, p)
+        return t, self.filt.apply(p), qmul(self.filt.q, q)
 
-    # initialization: rigid fit once fixes cover init_span meters
-    init, filt, start_t = [], None, None
-    fi = 0
-    while fi < len(fixes) and filt is None:
-        t, z, _ = fixes[fi]
-        fi += 1
-        a = antenna(t)
-        if a is None:
-            continue
+    def _antenna(self, t):
+        pose = interp_pose(self.odom, self.times, t)
+        if pose is None:
+            return None, None
+        p, q = pose
+        d = qrot(q, self.lever)
+        return p, (p[0] + d[0], p[1] + d[1], p[2] + d[2])
+
+    def _predict(self, t, p_now):
+        dist = math.dist(p_now, self.last_p) if self.last_p else 0.0
+        self.filt.predict(dist, max(0.0, t - self.last_t), self.filt.apply(p_now), self.k_pos, self.k_yaw,
+                          self.k_tilt, self.q_time)
+        self.last_t, self.last_p = t, p_now
+
+    def _initialize(self, t, a, z):
+        init = self.init
         init.append((a, z))
-        if math.hypot(z[0] - init[0][1][0], z[1] - init[0][1][1]) < init_span or len(init) < 10:
-            continue
+        if math.hypot(z[0] - init[0][1][0], z[1] - init[0][1][1]) < self.init_span or len(init) < 10:
+            return
         q, tr = align([p for p, _ in init], [r for _, r in init], "se3")
         resid = [math.dist(qrot(q, p), tuple(r[k] - tr[k] for k in range(3))) for p, r in init]
         rms = math.sqrt(sum(v * v for v in resid) / len(resid))
-        if rms > init_max_resid:
-            init = init[len(init) // 2:]  # drop the older half and keep waiting
-            continue
-        filt = TransformFilter(q, tr, sigma_rot=max(rms / init_span, math.radians(0.2)), sigma_pos=max(rms, 0.05))
-        start_t = t
-    if filt is None:
-        raise SystemExit("never initialized: no fixes spanning --init-span with a consistent rigid fit")
+        if rms > self.init_max_resid:
+            self.init = init[len(init) // 2:]  # drop the older half and keep waiting
+            return
+        self.filt = TransformFilter(q, tr, sigma_rot=max(rms / self.init_span, math.radians(0.2)),
+                                    sigma_pos=max(rms, 0.05))
+        self.start_t = self.prev_fix_t = self.last_t = self.last_used = t
 
-    out, used, rejected, gaps, log, pending = [], 0, 0, [], [], []
-    prev_fix_t = start_t
-    last_t, last_p = start_t, None
-    last_used = start_t
-    events = [(f[0], 1, f) for f in fixes[fi:]] + [(o[0], 0, o) for o in odom if o[0] >= start_t]
-    events.sort(key=lambda e: (e[0], e[1]))
-    for t, kind, item in events:
-        if kind == 0:
-            p_now, a = item[1], None
-        else:
-            pose = interp_pose(odom, times, t)
-            if pose is None:
-                continue
-            p_now, a = pose[0], antenna(t)
-        dist = math.dist(p_now, last_p) if last_p else 0.0
-        filt.predict(dist, max(0.0, t - last_t), filt.apply(p_now), k_pos, k_yaw, k_tilt, q_time)
-        last_t, last_p = t, p_now
-        if kind == 0:
-            _, p, q = item
-            pm = filt.apply(p)
-            out.append((t, pm, qmul(filt.q, q)))
-            continue
-        if t - prev_fix_t < min_fix_interval:
-            continue  # GNSS errors are correlated over seconds: do not treat 10 Hz fixes as independent
-        since_prev = t - prev_fix_t
-        prev_fix_t = t
-        y, H, S, Si, d2 = filt.innovation(a, item[1], r_meas)
-        passes = d2 <= chi2
-        if t - last_used <= reacquire_after:
-            log.append((t, since_prev, y, math.sqrt(S[0][0] + S[1][1]), math.sqrt(S[2][2]), d2, passes))
+    def _process_fix(self, t, z):
+        p_now, a = self._antenna(t)
+        if a is None:
+            return
+        if self.filt is None:
+            self._initialize(t, a, z)
+            return
+        self._predict(t, p_now)
+        if t - self.prev_fix_t < self.min_fix_interval:
+            return  # GNSS errors are correlated over seconds: do not treat 10 Hz fixes as independent
+        since_prev = t - self.prev_fix_t
+        self.prev_fix_t = t
+        filt = self.filt
+        y, H, S, Si, d2 = filt.innovation(a, z, self.r_meas)
+        passes = d2 <= self.chi2
+        std_h, std_u = math.sqrt(S[0][0] + S[1][1]), math.sqrt(S[2][2])
+        if t - self.last_used <= self.reacquire_after:
+            self.log.append((t, since_prev, y, std_h, std_u, d2, passes))
             if not passes:
-                rejected += 1
-                continue
+                self.rejected += 1
+                return
             filt.update(y, H, Si)
-            used += 1
-            last_used = t
-            continue
+            self.used += 1
+            self.last_used = t
+            return
         # re-acquisition after an outage: the absolute gate is loose here, so also require
         # `confirm` consecutive fixes whose relative motion agrees with the odometry
         ok = passes
-        if ok and pending:
-            pt, pa, pz = pending[-1]
+        if ok and self.pending:
+            pt, pa, pz = self.pending[-1]
             ra = qrot(filt.q, tuple(a[k] - pa[k] for k in range(3)))
-            r = [item[1][k] - pz[k] - ra[k] for k in range(3)]
-            ok = (t - pt <= 1.5 * min_fix_interval and math.hypot(r[0], r[1]) <= rel_gate * sigma_h
-                  and abs(r[2]) <= rel_gate * sigma_v)
-        log.append((t, since_prev, y, math.sqrt(S[0][0] + S[1][1]), math.sqrt(S[2][2]), d2, ok))
+            r = [z[k] - pz[k] - ra[k] for k in range(3)]
+            ok = (t - pt <= 1.5 * self.min_fix_interval and math.hypot(r[0], r[1]) <= self.rel_gate * self.sigma_h
+                  and abs(r[2]) <= self.rel_gate * self.sigma_v)
+        self.log.append((t, since_prev, y, std_h, std_u, d2, ok))
         if not ok:
-            rejected += len(pending) + 1
-            pending = []
-            continue
-        pending.append((t, a, item[1]))
-        if len(pending) < confirm:
-            continue
-        gaps.append(t - last_used)
-        for pt, pa, pz in pending:
-            y, H, _, Si, d2 = filt.innovation(pa, pz, r_meas)
-            if d2 <= chi2:
+            self.rejected += len(self.pending) + 1
+            self.pending = []
+            return
+        self.pending.append((t, a, z))
+        if len(self.pending) < self.confirm:
+            return
+        self.gaps.append(t - self.last_used)
+        for pt, pa, pz in self.pending:
+            y, H, _, Si, d2 = filt.innovation(pa, pz, self.r_meas)
+            if d2 <= self.chi2:
                 filt.update(y, H, Si)
-                used += 1
+                self.used += 1
             else:
-                rejected += 1
-        pending = []
-        last_used = t
-    summary = {"start_time": start_t, "init_fixes": len(init), "fixes_used": used, "fixes_rejected": rejected,
-               "fixes_tested": len(log),
-               "fixes_total": len(fixes), "longest_fix_gap_s": max(gaps) if gaps else 0.0,
-               "params": {"sigma_h": sigma_h, "sigma_v": sigma_v, "k_pos": k_pos, "k_yaw_deg": math.degrees(k_yaw),
-                          "k_tilt_deg": math.degrees(k_tilt), "q_time": q_time, "gate": gate,
-                          "init_span": init_span, "min_fix_interval": min_fix_interval,
-                          "reacquire_after": reacquire_after, "confirm": confirm, "rel_gate": rel_gate}}
-    summary["log"] = log
+                self.rejected += 1
+        self.pending = []
+        self.last_used = t
+
+    def position_std(self):
+        """1-sigma horizontal and vertical uncertainty of the frame translation (m)."""
+        if self.filt is None:
+            return None
+        P = self.filt.P
+        return math.sqrt(P[3][3] + P[4][4]), math.sqrt(P[5][5])
+
+    def summary(self):
+        return {"start_time": self.start_t, "init_fixes": len(self.init), "fixes_used": self.used,
+                "fixes_rejected": self.rejected, "fixes_tested": len(self.log), "fixes_total": self.fixes_total,
+                "longest_fix_gap_s": max(self.gaps) if self.gaps else 0.0,
+                "params": {"sigma_h": self.sigma_h, "sigma_v": self.sigma_v, "k_pos": self.k_pos,
+                           "k_yaw_deg": math.degrees(self.k_yaw), "k_tilt_deg": math.degrees(self.k_tilt),
+                           "q_time": self.q_time, "gate": self.gate, "init_span": self.init_span,
+                           "min_fix_interval": self.min_fix_interval, "reacquire_after": self.reacquire_after,
+                           "confirm": self.confirm, "rel_gate": self.rel_gate}}
+
+
+def fuse(odom, fixes, lever, **params):
+    """Offline driver: feeds fixes and odometry in time order through GnssOdomFusion."""
+    core = GnssOdomFusion(lever, **params)
+    for t, z, _ in fixes:
+        core.add_fix(t, z)
+    out = []
+    for t, p, q in odom:
+        pose = core.add_odom(t, p, q)
+        if pose is not None:
+            out.append(pose)
+    if not core.initialized:
+        raise SystemExit("never initialized: no fixes spanning --init-span with a consistent rigid fit")
+    summary = core.summary()
+    summary["log"] = core.log
     return out, summary
 
 
@@ -321,9 +373,9 @@ def main() -> int:
     if args.no_gate:
         CHI2_3DOF["off"] = float("inf")
         gate = "off"
-    out, summary = fuse(odom, fixes, tuple(args.antenna_lever), args.sigma_h, args.sigma_v, args.k_pos,
-                        math.radians(args.k_yaw_deg), math.radians(args.k_tilt_deg), gate=gate,
-                        init_span=args.init_span, min_fix_interval=args.min_fix_interval,
+    out, summary = fuse(odom, fixes, tuple(args.antenna_lever), sigma_h=args.sigma_h, sigma_v=args.sigma_v,
+                        k_pos=args.k_pos, k_yaw=math.radians(args.k_yaw_deg), k_tilt=math.radians(args.k_tilt_deg),
+                        gate=gate, init_span=args.init_span, min_fix_interval=args.min_fix_interval,
                         reacquire_after=args.reacquire_after, confirm=args.confirm)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="utf-8") as f:

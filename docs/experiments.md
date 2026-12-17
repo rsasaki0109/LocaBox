@@ -388,7 +388,51 @@ Next action:
 - Score the fusion on a second dataset without changing anything (M3DGR or
   i2Nav-Robot, docs/datasets.md).
 - Port the filter into a ROS 2 node that subscribes to FAST-LIO odometry and
-  /gnss/fix and publishes /locabox/pose.
+  /gnss/fix and publishes /locabox/pose: done (E-0006).
+
+## E-0006: GNSS + LIO fusion as a ROS 2 node
+
+```text
+ID: E-0006
+Date: 2026-12-17
+Hardware: none (public dataset, D-0012)
+Dataset / route: RTK-SLAM construction_seq2
+Software: ros2/locabox_fusion (rclpy, Jazzy) on the E-0004 FAST-LIO /Odometry bag
+  and the bag's /gnss/fix (STATUS_FIX), merged with scripts/make_fusion_replay_bag.py
+Command: scripts/run_fusion_on_bag.sh --rate 4 (docs/lio-baseline.md, "ROS 2 fusion node")
+```
+
+Goal:
+Check that the node reproduces the offline fusion (E-0005) when fed through
+ROS 2 topics in real time.
+
+Result:
+
+| Output | 3D RMSE | horizontal | vertical bias |
+| --- | --- | --- | --- |
+| `fuse_gnss_odom.py` (E-0005) | 0.106 m | 0.058 m | −0.025 m |
+| node, `/locabox/pose`, 4× real time | 0.106 m | 0.058 m | −0.025 m |
+
+The node published 5656 poses, the same count and stamps as the script. The
+largest position difference between the two is 4.4 mm.
+
+Observations:
+- Before the node, the filter was rewritten as a streaming class
+  (`GnssOdomFusion`: `add_fix`, `add_odom`) shared by the script and the node.
+  The script's output on all four sequences was byte-identical before and after.
+- The few-mm difference is arrival order. When a fix arrives after the
+  odometry message that follows it, the node uses it one odometry step
+  (0.1 s) later. It still interpolates the odometry at the fix time.
+- Fix counts are the same as the script: 1382 received, 219 used for
+  initialization, 113 used and 2 rejected by the filter. The rest were skipped
+  by the 1 Hz decimation. The longest gap between fixes is 468 s, inside the hall.
+- The first scripted run left a node running after a failed playback, and the
+  second run then had two publishers (11312 poses). The run script now signals
+  the processes themselves, not a shell wrapper.
+
+Next action:
+- Score the fusion on a second dataset without changing anything (needs a
+  manual download, docs/datasets.md).
 
 ## Planned Benchmark Scenarios
 

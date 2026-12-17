@@ -24,6 +24,11 @@ Expected TF relationship:
 map -> odom -> base_link -> sensor frames
 ```
 
+The fusion node (`ros2/locabox_fusion`) publishes `map -> <odometry frame>`,
+taking the frame from the odometry header. With FAST-LIO that frame is
+`camera_init` and the body frame is `body` (IMU), so the tree is
+`map -> camera_init -> body`.
+
 ## Input Topics
 
 Prefer standard ROS 2 message types until a custom message is clearly necessary.

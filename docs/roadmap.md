@@ -17,8 +17,11 @@ No hardware for now. Milestone 1 is deferred. The working order is:
    RTK-SLAM sequences done (`docs/lio-baseline.md`, E-0003, E-0004).
 4. GNSS + LIO fusion with a fix consistency gate, scored on the same
    sequences: done (`scripts/fuse_gnss_odom.py`, D-0013, E-0005).
-5. Score the fusion unchanged on a second dataset, then port it to a ROS 2 node
-   publishing `/locabox/pose`.
+5. Port the fusion to a ROS 2 node publishing `/locabox/pose`: done
+   (`ros2/locabox_fusion`, E-0006).
+6. Score the fusion unchanged on a second dataset. This needs a manual
+   download (M3DGR or i2Nav-Robot are on OneDrive / Alipan, which the build
+   container cannot reach).
 
 Milestone 1 resumes when hardware can be bought.
 
