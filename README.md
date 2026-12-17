@@ -139,6 +139,7 @@ LocaBox/
     create_synthetic_rosbag2.py
     eval_checkpoints.py    absolute error against surveyed UTM checkpoints
     eval_trajectory.py     ATE / RPE / availability against a reference
+    fuse_gnss_odom.py      causal GNSS + odometry fusion with fix gating
     geodesy.py             WGS84 ENU and UTM conversions
     record_capture_v0.sh
     run_lio_on_bag.sh      replay a bag into FAST-LIO and record its odometry
@@ -152,6 +153,7 @@ LocaBox/
     test_audit_rosbag_timing.py
     test_eval_checkpoints.py
     test_eval_trajectory.py
+    test_fuse_gnss_odom.py
 ```
 
 Implementation directories such as `localization/`, `mapping/`,
@@ -301,10 +303,12 @@ Near-term milestones:
 3. Audit and evaluate a public Mid-360-class dataset with ground truth. Done
    for RTK-SLAM (E-0002).
 4. Run a LiDAR-inertial odometry baseline on it. Done: FAST-LIO on all four
-   RTK-SLAM sequences (E-0004). Next: GNSS + LIO fusion, then a pointcloud map.
-5. Localize against the generated map.
-6. Package a repeatable edge deployment path.
-7. When hardware can be bought: bring up Mid-360S, record a LocaBox bag, add ZED-F9P GNSS.
+   RTK-SLAM sequences (E-0004).
+5. GNSS + LIO fusion with fix gating. Done: 0.195 m mean 3D error online on
+   RTK-SLAM (E-0005). Next: a second dataset, a ROS 2 node, a pointcloud map.
+6. Localize against the generated map.
+7. Package a repeatable edge deployment path.
+8. When hardware can be bought: bring up Mid-360S, record a LocaBox bag, add ZED-F9P GNSS.
 
 The long-term goal is a robust localization + mapping appliance for real-world
 robotics deployment.

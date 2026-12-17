@@ -311,6 +311,85 @@ Next action:
 GNSS + LIO fusion baseline: a pose-graph or filter that adds RTK fixes to the
 FAST-LIO odometry with a consistency gate. Score it on the same four sequences.
 
+## E-0005: GNSS + LIO fusion with a fix consistency gate
+
+```text
+ID: E-0005
+Date: 2026-12-17
+Hardware: none (public dataset, D-0012)
+Dataset / route: RTK-SLAM, all four sequences
+Software: scripts/fuse_gnss_odom.py (D-0013) on the E-0004 FAST-LIO odometry and
+  the bags' /gnss/fix (STATUS_FIX only unless noted)
+Command: see docs/lio-baseline.md, "GNSS + LIO fusion"
+```
+
+Goal:
+Remove the park drift of E-0004 with RTK, without letting false fixes in.
+Score the online (causal) output against the checkpoints.
+
+Result:
+3D RMSE at the checkpoints (horizontal in brackets). The fusion uses only
+past data, like the paper's "Online" column.
+
+| Sequence | FAST-LIO, 60 s start-up only (E-0004) | fusion | FAST-LIO-SAM online / offline (paper) |
+| --- | --- | --- | --- |
+| Stadtgarten 1 | 1.506 m | 0.158 m (0.097) | 0.162 / 0.068 m |
+| Stadtgarten 2 | 1.032 m | 0.239 m (0.185) | 0.150 / 0.099 m |
+| Construction 1 | 0.264 m | 0.277 m (0.087) | 0.256 / 0.248 m |
+| Construction 2 | 0.136 m | 0.106 m (0.058) | 0.439 / 0.373 m |
+| mean | 0.735 m | 0.195 m | 0.252 / 0.197 m |
+
+All checkpoints are covered (the output starts once the fixes span 10 m, 18 to
+25 s after the start). Python runtime is about 1 s per sequence.
+
+Ablations, same data:
+
+| Variant | Stadtgarten 1 | Stadtgarten 2 | Construction 1 | Construction 2 |
+| --- | --- | --- | --- | --- |
+| fusion (above) | 0.158 m | 0.239 m | 0.277 m | 0.106 m |
+| no re-acquisition check | 0.255 m | 0.378 m | 0.277 m | 0.106 m |
+| no gate at all | 0.520 m | 0.714 m | 0.277 m | 0.411 m |
+| also feed DGPS / float / single fixes (status −1), gated | 0.167 m | 0.256 m | 0.277 m | 0.106 m |
+| also feed them, no gate | 14.13 m | 11.82 m | 11.97 m | 14.91 m |
+
+Observations:
+- The gate makes non-RTK fixes harmless. Feeding every NavSatFix,
+  including the meter-level DGPS ones, changes the result by under 2 cm. The
+  fusion does not need to trust the receiver's fix label.
+- The two failures that drove the design were in the logs, not in the averages:
+  1. Near the hall entrance, 170 RTK fixes in 17 s each passed the gate with
+     about 5 cm innovation, all biased the same way. Treated as independent, they
+     tilted the frame by 0.47°, which is 0.35 m of height error 50 m into the
+     hall. Fix: roll and pitch get almost no process noise (LIO sees gravity),
+     and fixes are used at 1 Hz.
+  2. After a 3 min canopy outage the covariance is wide, and the first fix back
+     was a false fix (0.36 m up) that passed. Fix: after 5 s without a used
+     fix, 5 consecutive fixes must agree with each other through the odometry
+     before any is used.
+- Without the re-acquisition check, an accepted false fix can also lock the
+  gate. The good fixes that follow are rejected, and the error grows. The
+  synthetic test reproduces this (tests/test_fuse_gnss_odom.py).
+- Known limit: a false fix that stays at a constant bias for over 5 s right
+  after a long outage will pass both checks.
+- Construction 1 is the weakest relative to LIO alone. Its 3D error is
+  vertical (horizontal 0.087 m) and comes from indoor odometry, not from GNSS.
+
+Failed ideas:
+- First version: 10 Hz fixes and the same process noise for all three rotation
+  axes: 0.349 / 0.440 / 0.226 / 0.361 m.
+- 1 Hz fixes and yaw-only rotation drift, without the re-acquisition check:
+  0.255 / 0.378 / 0.277 / 0.106 m.
+- These two changes and the re-acquisition check were each made after looking
+  at failures on these four sequences. The parameters are physical defaults and
+  were not swept, but the design was still shaped on the test data. A new
+  dataset is needed for an unbiased number.
+
+Next action:
+- Score the fusion on a second dataset without changing anything (M3DGR or
+  i2Nav-Robot, docs/datasets.md).
+- Port the filter into a ROS 2 node that subscribes to FAST-LIO odometry and
+  /gnss/fix and publishes /locabox/pose.
+
 ## Planned Benchmark Scenarios
 
 Start with a small matrix that can be repeated often:
