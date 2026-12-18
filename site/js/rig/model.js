@@ -87,6 +87,55 @@ function tube(points, r, color) {
   return new THREE.Mesh(new THREE.TubeGeometry(curve, 48, r, 8), mat(color, { rough: 0.8 }));
 }
 
+function roundedRect(w, d, r) {
+  const s = new THREE.Shape(), x = w / 2, y = d / 2;
+  s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r);
+  s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y);
+  s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y);
+  return s;
+}
+// rounded-corner slab from z0 to z0 + h, w along x, d along y
+function slab(w, d, r, z0, h, m, bevel = 0) {
+  const g = new THREE.ExtrudeGeometry(roundedRect(w - 2 * bevel, d - 2 * bevel, Math.max(r - bevel, 0.0005)),
+    { depth: Math.max(h - 2 * bevel, 0.0001), bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6 });
+  g.translate(0, 0, z0 + bevel);
+  return new THREE.Mesh(g, m);
+}
+
+// Livox Mid-360S, measured from Livox's published STEP model (mid-360S.stp): 64.8 mm square finned
+// base 26 mm high (fins on the left/right faces, M12 connector at the back), a rounded shoulder, a
+// knurled ring (r 25.5 mm, 31-40 mm) and the window dome up to 60 mm. Origin: base center, z up, x forward.
+// Colors are approximate.
+export function buildMid360() {
+  const g = new THREE.Group();
+  const housing = mat(0x3d424a, { rough: 0.5, metal: 0.45 });
+  const dark = mat(0x23272d, { rough: 0.45, metal: 0.4 });
+  g.add(slab(0.0648, 0.0546, 0.004, 0, 0.026, housing, 0.0006));               // core between the fins
+  g.add(slab(0.0648, 0.0648, 0.005, 0, 0.003, housing, 0.0006));               // bottom band
+  g.add(slab(0.0648, 0.0648, 0.005, 0.0215, 0.0045, housing, 0.0008));         // top band
+  const rib = new THREE.BoxGeometry(0.0026, 0.0052, 0.0186);
+  for (const side of [1, -1]) for (let i = 0; i < 9; i++) {
+    const m = new THREE.Mesh(rib, housing); m.position.set(-0.0264 + i * 0.0066, side * 0.0298, 0.0123); g.add(m);
+  }
+  g.add(slab(0.060, 0.060, 0.010, 0.026, 0.0025, housing, 0.0006));            // shoulder
+  g.add(slab(0.0545, 0.0545, 0.016, 0.0285, 0.0025, housing, 0.0006));
+  const collar = cylMesh(0.0255, 0.009, dark, 64); collar.position.z = 0.0355; g.add(collar);
+  const knurl = new THREE.BoxGeometry(0.0007, 0.0009, 0.0062);
+  for (let i = 0; i < 72; i++) {
+    const a = i / 72 * Math.PI * 2, k = new THREE.Mesh(knurl, dark);
+    k.position.set(Math.cos(a) * 0.0257, Math.sin(a) * 0.0257, 0.0362); k.rotation.z = a; g.add(k);
+  }
+  const prof = [[0.0228, 0.040], [0.0222, 0.0425], [0.0217, 0.044], [0.0212, 0.046], [0.0205, 0.048], [0.0197, 0.050],
+    [0.0185, 0.052], [0.0171, 0.054], [0.0152, 0.056], [0.0131, 0.058], [0.0098, 0.0594], [0.005, 0.0600], [0, 0.0600]];
+  const domeGeo = new THREE.LatheGeometry(prof.map(([r, z]) => new THREE.Vector2(r, z)), 64);
+  domeGeo.rotateX(Math.PI / 2);
+  g.add(new THREE.Mesh(domeGeo, mat(0x0d1014, { rough: 0.12, metal: 0.35 })));
+  const flange = boxMesh(0.0012, 0.017, 0.017, dark); flange.position.set(-0.0330, 0, 0.0173); g.add(flange);
+  const plug = cylMesh(0.0060, 0.0060, mat(0x8a9099, { rough: 0.35, metal: 0.8 }), 24);
+  plug.rotation.set(0, Math.PI / 2, 0); plug.position.set(-0.0360, 0, 0.0173); g.add(plug);
+  return g;
+}
+
 export function axes(len = 0.08, r = 0.0025) {
   const g = new THREE.Group();
   const cols = [0xff4d5a, 0x3ecf8e, 0x4fb3ff];
@@ -132,12 +181,7 @@ export function buildRig(p) {
   const lidar = new THREE.Group();
   if (p.spacer > 0) { const sp = boxMesh(0.05, 0.05, p.spacer, mat(0x9aa3ad, { metal: 0.6 })); sp.position.set(DIM.lidar.x, 0, p.spacer / 2); lidar.add(sp); }
   const pivot = new THREE.Group(); pivot.position.set(DIM.lidar.x, DIM.lidar.y, p.spacer); pivot.rotation.y = geo.tilt;
-  const body = boxMesh(DIM.lidar.w, DIM.lidar.w, 0.034, mat(0x30343b, { rough: 0.45, metal: 0.3 })); body.position.z = 0.017;
-  const win = cylMesh(0.0295, 0.019, mat(0x14181e, { rough: 0.1, metal: 0.6, opacity: 0.92 }), 48); win.position.z = 0.034 + 0.0095;
-  const cap = cylMesh(0.031, 0.007, mat(0x30343b, { rough: 0.45, metal: 0.3 }), 48); cap.position.z = 0.0565;
-  const ring = cylMesh(0.0305, 0.0015, mat(0x4fb3ff, { rough: 0.3 }), 48); ring.position.z = 0.0345;
-  const conn = cylMesh(0.007, 0.022, mat(0x111111)); conn.rotation.set(0, Math.PI / 2, 0); conn.position.set(-0.0435, 0, 0.016);
-  pivot.add(body, win, cap, ring, conn);
+  pivot.add(buildMid360());
   lidar.add(pivot);
   add("lidar", lidar, [DIM.lidar.x, 0, p.spacer + 0.07], [0, 0, 0.14]);
 
@@ -161,11 +205,11 @@ export function buildRig(p) {
 
   // cables (hidden while exploded)
   const cables = new THREE.Group();
-  const lz = p.spacer + 0.016;
+  const lz = p.spacer + 0.0173;  // M12 connector height on the Mid-360S
   cables.add(onPlate
-    ? tube([[DIM.lidar.x - 0.055, 0, lz], [0.02, 0.0, lz + 0.01], [0.02, -0.03, 0.01], [DIM.pc.x + DIM.pc.sx / 2 + 0.003, -0.02, 0.015]], 0.003, 0x1b1d21)
-    : tube([[DIM.lidar.x - 0.055, 0, lz], [0.0, 0.02, 0.006], [-0.1, 0.03, 0.004], [-0.17, 0.04, -0.01], [-0.24, 0.05, -0.05]], 0.003, 0x1b1d21));
-  cables.add(tube([[DIM.lidar.x - 0.055, 0.004, lz], [0.03, -0.02, 0.012], [DIM.power.x + 0.031, DIM.power.y, 0.007]], 0.0022, 0xb33a3a));
+    ? tube([[DIM.lidar.x - 0.039, 0, lz], [0.02, 0.0, lz + 0.01], [0.02, -0.03, 0.01], [DIM.pc.x + DIM.pc.sx / 2 + 0.003, -0.02, 0.015]], 0.003, 0x1b1d21)
+    : tube([[DIM.lidar.x - 0.039, 0, lz], [0.0, 0.02, 0.006], [-0.1, 0.03, 0.004], [-0.17, 0.04, -0.01], [-0.24, 0.05, -0.05]], 0.003, 0x1b1d21));
+  cables.add(tube([[DIM.lidar.x - 0.039, 0.004, lz], [0.03, -0.02, 0.012], [DIM.power.x + 0.031, DIM.power.y, 0.007]], 0.0022, 0xb33a3a));
   cables.add(tube([[DIM.power.x - 0.05, DIM.power.y, 0.007], [-0.06, DIM.power.y - 0.01, 0.006], [-0.16, -0.1, 0.004], [-0.22, -0.13, -0.02]], 0.0022, 0xb33a3a));
   root.add(cables);
 
