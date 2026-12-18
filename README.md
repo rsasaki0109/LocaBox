@@ -1,9 +1,9 @@
 # LocaBox
 
-[![LocaBox Rig 3D: the Capture Rig model with exploded view, then a simulated drive with LiDAR, IMU and GNSS through an urban canyon and an underpass](site/assets/rig-3d.webp)](https://rsasaki0109.github.io/LocaBox/rig.html)
+[![LocaBox Rig 3D: the Capture Rig model with exploded view, then a simulated drive with LiDAR, IMU and GNSS through an urban canyon and an underpass](site/assets/rig-3d.webp)](https://rsasaki0109.github.io/LocaBox/)
 
-**[▶ Rig 3D + sensor sim](https://rsasaki0109.github.io/LocaBox/rig.html)** ·
-**[▶ Timing Lab](https://rsasaki0109.github.io/LocaBox/)** ·
+**[▶ Rig 3D + sensor sim](https://rsasaki0109.github.io/LocaBox/)** ·
+**[▶ Timing Lab](https://rsasaki0109.github.io/LocaBox/lab.html)** ·
 **[▶ Map localization](https://rsasaki0109.github.io/LocaBox/map.html)**
 
 LocaBox is a localization + mapping appliance platform for real-world robotics.
@@ -23,7 +23,7 @@ operational robotics:
 
 ## Try It In The Browser
 
-[LocaBox Rig 3D](https://rsasaki0109.github.io/LocaBox/rig.html) is a 3D model
+[LocaBox Rig 3D](https://rsasaki0109.github.io/LocaBox/) is a 3D model
 of Capture Rig v0.1 / v0.2 (Mid-360S, recorder, power branch, ZED-F9P and GNSS
 antenna) built from [hardware/build-spec-v0.md](hardware/build-spec-v0.md).
 
@@ -38,7 +38,7 @@ antenna) built from [hardware/build-spec-v0.md](hardware/build-spec-v0.md).
   ROS 2 bag (`.mcap` with PointCloud2, Imu, NavSatFix and ground-truth
   odometry) and to audit its timestamps in the Timing Lab.
 
-[LocaBox Timing Lab](https://rsasaki0109.github.io/LocaBox/) runs the
+[LocaBox Timing Lab](https://rsasaki0109.github.io/LocaBox/lab.html) runs the
 no-hardware timing dry run in the browser: generate synthetic sensor streams,
 inject faults (LiDAR outage, IMU buffering, GNSS rate drift), replay them, and
 see the `audit_rosbag_timing.py` table update live. The Fault Hunt tab is a
@@ -162,8 +162,9 @@ LocaBox/
     run_lio_on_bag.sh      replay a bag into FAST-LIO and record its odometry
     run_no_hardware_dry_run.sh
   site/
-    index.html      Timing Lab
-    rig.html        Rig 3D + sensor sim
+    index.html      Rig 3D + sensor sim (site root)
+    lab.html        Timing Lab
+    map.html        map localization viewer
     js/rig/         model, world raycaster, simulation, MCAP writer
     vendor/three/   three.js r171 (MIT)
   tests/
@@ -198,7 +199,7 @@ This validates the timing-audit and benchmark artifact flow only. It does not
 validate sensor behavior, localization, mapping, or synchronization quality.
 
 For a bag with real message contents (point clouds, IMU, GNSS, ground truth),
-record one in the [Rig 3D sensor sim](https://rsasaki0109.github.io/LocaBox/rig.html)
+record one in the [Rig 3D sensor sim](https://rsasaki0109.github.io/LocaBox/)
 and audit the downloaded `.mcap` the same way. `audit_rosbag_timing.py` reads
 both `.db3` and uncompressed `.mcap` bags. See
 [docs/no-hardware-workflow.md](docs/no-hardware-workflow.md).

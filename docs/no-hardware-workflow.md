@@ -42,7 +42,7 @@ is useful for timing tooling, not for ROS 2 replay or algorithm development.
 
 ## Rig 3D Sensor Sim Bag
 
-The [Rig 3D page](https://rsasaki0109.github.io/LocaBox/rig.html) can export a
+The [Rig 3D page](https://rsasaki0109.github.io/LocaBox/) can export a
 ROS 2 bag with message contents. Open the Sensor sim tab, press Record, drive,
 then press Stop and download the `.mcap`:
 

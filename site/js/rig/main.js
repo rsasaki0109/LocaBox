@@ -482,7 +482,7 @@ $("rec").addEventListener("click", () => {
   const topics = Object.entries(st.rec.ts).map(([name, ts]) => ({ name, type: RATES[name][0], rate: RATES[name][1], once: name === "/tf_static", ts }));
   try {
     localStorage.setItem("locabox-sim-bag", JSON.stringify({ duration: dur, created: Date.now(), build: P.build, topics }));
-    $("rec-out").innerHTML = `Recorded ${dur.toFixed(1)} s. <a href="./#sim">Audit it in Timing Lab →</a>`;
+    $("rec-out").innerHTML = `Recorded ${dur.toFixed(1)} s. <a href="./lab.html#sim">Audit it in Timing Lab →</a>`;
   } catch (e) { $("rec-out").textContent = "Could not hand the timestamps to the Timing Lab: " + e.message; }
   $("rec-out").innerHTML += `<br><a href="${url}" download="${name}">Download ROS 2 bag (.mcap, ${(blob.size / 1e6).toFixed(1)} MB)</a>`;
   window.__locabox.lastBag = { url, name, size: blob.size };

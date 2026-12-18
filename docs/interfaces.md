@@ -51,7 +51,7 @@ small custom message.
 
 ## Simulation-only Topics
 
-Bags exported from the Rig 3D sensor sim (`site/rig.html`) also carry ground
+Bags exported from the Rig 3D sensor sim (`site/index.html`) also carry ground
 truth. Real capture bags never have it.
 
 | Topic | Type | Notes |
