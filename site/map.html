@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocaBox Map Localization</title>
+<meta name="description" content="LocaBox localizes a Livox Mid-360 run on a point cloud map built from an earlier run, with one GNSS fix at the start. Real data from the RTK-SLAM dataset.">
+<style>
+  :root {
+    --bg: #0f1216; --panel: #171b21; --panel2: #1e232b; --line: #2b313b;
+    --text: #e6e9ee; --muted: #9aa3af; --accent: #4fb3ff; --ok: #3ecf8e; --warn: #f5b13d; --bad: #ff5c66;
+    --ref: #ff7a59; --fix: #3ecf8e;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", sans-serif; }
+  a { color: var(--accent); }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 18px; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tab { background: none; border: 1px solid var(--line); color: var(--muted); padding: 6px 12px; border-radius: 7px; cursor: pointer; font: inherit; }
+  .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #04121f; font-weight: 600; }
+  header .links { margin-left: auto; font-size: 13px; display: flex; gap: 14px; }
+  #app { flex: 1; display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
+  @media (max-width: 900px) { #app { grid-template-columns: 1fr; grid-template-rows: 62vh auto; } }
+  #view { position: relative; min-height: 0; overflow: hidden; }
+  #c { width: 100%; height: 100%; display: block; touch-action: none; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .lbl { position: absolute; transform: translate(-50%, -130%); background: #0b0e12d0; border: 1px solid var(--line);
+    padding: 1px 6px; border-radius: 5px; font: 11px var(--mono); white-space: nowrap; pointer-events: auto; cursor: pointer; }
+  .lbl b { font-weight: 600; }
+  #hud { position: absolute; left: 12px; top: 12px; background: #0b0e12d9; border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font-size: 12px; min-width: 230px; }
+  #hud div { display: flex; justify-content: space-between; gap: 14px; }
+  #hud span { color: var(--muted); }
+  #hud b { font: 600 12px var(--mono); }
+  #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 15px; }
+  #inl { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 58px; background: #0b0e12d9; border: 1px solid var(--line);
+    border-radius: 8px; }
+  #inl canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  aside { border-left: 1px solid var(--line); overflow-y: auto; padding: 12px 14px 24px; background: var(--panel); }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; }
+  aside h2:first-child { margin-top: 2px; }
+  aside p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+  .field { margin: 0 0 10px; }
+  .field label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .field output { color: var(--text); font-family: var(--mono); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; }
+  button.btn:hover { border-color: var(--accent); }
+  button.btn.on { border-color: var(--accent); color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; font-size: 11.5px; white-space: normal; vertical-align: bottom; }
+  td { font-family: var(--mono); }
+  tr.pick { cursor: pointer; }
+  tr.pick:hover td { background: var(--panel2); }
+  tr.best td { color: var(--text); font-weight: 600; }
+  .sw { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: 3px; margin-right: 6px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: 0; margin-right: 6px; }
+  .note { color: var(--muted); font-size: 12px; }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+</head>
+<body>
+<header>
+  <h1>LocaBox Map Localization</h1>
+  <div class="tabs" role="tablist" id="tabs">
+    <button class="tab" role="tab" data-scn="cs2_on_cs1" aria-selected="true">Construction 2 on map 1</button>
+    <button class="tab" role="tab" data-scn="cs1_on_cs2" aria-selected="false">Construction 1 on map 2</button>
+  </div>
+  <span class="links"><a href="./">Timing Lab</a><a href="./rig.html">Rig 3D</a><a href="https://github.com/rsasaki0109/LocaBox/blob/main/docs/mapping.md">How it works</a><a href="https://github.com/rsasaki0109/LocaBox">GitHub</a></span>
+</header>
+
+<div id="app">
+  <div id="view">
+    <canvas id="c"></canvas>
+    <div id="labels"></div>
+    <div id="hud">
+      <div><span>time</span><b id="h-t">–</b></div>
+      <div><span>position (E, N, U)</span><b id="h-p">–</b></div>
+      <div><span>map match</span><b id="h-m">–</b></div>
+      <div><span>inlier ratio</span><b id="h-i">–</b></div>
+      <div><span>GNSS used</span><b>first fix only</b></div>
+      <div><span>last RTK fix seen</span><b id="h-f">–</b></div>
+    </div>
+    <div id="inl"><canvas id="inlc"></canvas></div>
+    <div id="loading">loading map…</div>
+  </div>
+  <aside>
+    <h2>What this is</h2>
+    <p id="intro">A real Livox Mid-360 run, localized on a point cloud map built from an earlier run at the same site.
+      GNSS gives only the start position. After that every pose comes from LiDAR-inertial odometry
+      corrected by scan-to-map ICP. Errors are against surveyed checkpoints.</p>
+
+    <h2>Checkpoint error (3D RMSE)</h2>
+    <table id="summary"></table>
+
+    <h2>Playback</h2>
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn" id="play">▶ Play</button>
+      <button class="btn" id="speed">×20</button>
+      <button class="btn" id="follow">Follow</button>
+      <button class="btn" id="top">Top view</button>
+    </div>
+    <div class="field">
+      <label>time <output id="o-t">0 s</output></label>
+      <input type="range" id="time" min="0" max="1000" step="0.1" value="0">
+    </div>
+
+    <h2>Display</h2>
+    <div class="field">
+      <label>cut above (hide roof) <output id="o-cut">–</output></label>
+      <input type="range" id="cut" min="0" max="1" step="0.005" value="0.5">
+    </div>
+    <div class="field">
+      <label>point size <output id="o-size">1.0</output></label>
+      <input type="range" id="size" min="0.4" max="3" step="0.1" value="1">
+    </div>
+    <label class="check"><input type="checkbox" id="t-ref" checked><span class="sw" style="background:var(--ref)"></span>map-building run (GNSS + LIO fusion)</label>
+    <label class="check"><input type="checkbox" id="t-loc" checked><span class="sw" style="background:var(--accent)"></span>localized run</label>
+    <label class="check"><input type="checkbox" id="t-fix" checked><span class="dot" style="background:var(--fix)"></span>RTK fixes of this run (not used)</label>
+    <label class="check"><input type="checkbox" id="t-cp" checked><span class="dot" style="background:#fff"></span>surveyed checkpoints</label>
+
+    <h2>Checkpoints</h2>
+    <p class="note">3D error in metres. Click a row to jump there.</p>
+    <table id="cps"></table>
+    <p class="note" id="cp-note"></p>
+
+    <h2>Run</h2>
+    <p class="note" id="runinfo"></p>
+    <p class="note">Data: <a href="https://rtk-slam-dataset.github.io/">RTK-SLAM dataset</a> (University of Stuttgart, CC BY 4.0).
+      Map: 25 cm voxels of the 10 cm map. Code: <code>scripts/build_map.py</code>, <code>scripts/localize_on_map.py</code>.</p>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "./vendor/three/OrbitControls.js";
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x0b0e12);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 2000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.495;
+
+// ENU (east, north, up) -> three.js (x right, y up, z towards viewer)
+const v3 = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
+
+const cloudMat = new THREE.ShaderMaterial({
+  uniforms: { cut: { value: 1e9 }, zlo: { value: 0 }, zhi: { value: 20 }, size: { value: 1.0 }, scale: { value: 400 } },
+  vertexShader: `
+    uniform float cut, zlo, zhi, size, scale;
+    varying float vh; varying float vcut;
+    void main() {
+      vh = clamp((position.y - zlo) / (zhi - zlo), 0.0, 1.0);
+      vcut = position.y - cut;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = clamp(size * scale * 0.12 / -mv.z, 1.0, 6.0);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    varying float vh; varying float vcut;
+    vec3 ramp(float t) {
+      vec3 a = vec3(0.20, 0.24, 0.36), b = vec3(0.30, 0.55, 0.70), c = vec3(0.80, 0.82, 0.70), d = vec3(0.98, 0.78, 0.45);
+      return t < 0.33 ? mix(a, b, t / 0.33) : t < 0.66 ? mix(b, c, (t - 0.33) / 0.33) : mix(c, d, (t - 0.66) / 0.34);
+    }
+    void main() { if (vcut > 0.0) discard; gl_FragColor = vec4(ramp(vh), 1.0); }`,
+});
+
+let S = null;           // current scenario data
+let objs = [];          // scene objects of the scenario
+let labels = [];        // checkpoint labels
+let rig, travelled, ground = 0;
+let t = 0, playing = false, speed = 20, follow = false;
+const cache = {};
+
+function clearScene() {
+  for (const o of objs) { scene.remove(o); o.geometry?.dispose(); }
+  objs = [];
+  $("labels").innerHTML = "";
+  labels = [];
+}
+
+function line(points, color, opacity = 1) {
+  const g = new THREE.BufferGeometry().setFromPoints(points.map(v3));
+  const m = new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false });
+  const l = new THREE.Line(g, m);
+  l.renderOrder = 2;
+  scene.add(l); objs.push(l);
+  return l;
+}
+
+function errClass(e) { return e == null ? "muted" : e < 0.1 ? "ok" : e < 0.3 ? "warn" : "bad"; }
+function errColor(e) { return e == null ? 0x9aa3af : e < 0.1 ? 0x3ecf8e : e < 0.3 ? 0xf5b13d : 0xff5c66; }
+const fmt = (v, d = 3) => v == null ? "–" : v.toFixed(d);
+
+async function load(name) {
+  if (!cache[name]) {
+    const meta = await (await fetch(`assets/map/${name}.json`)).json();
+    const buf = await (await fetch(`assets/map/${meta.points}`)).arrayBuffer();
+    cache[name] = { ...meta, q: new Uint16Array(buf) };
+  }
+  return cache[name];
+}
+
+async function show(name) {
+  $("loading").style.display = "flex";
+  const d = await load(name);
+  clearScene();
+  S = d;
+  const { min, max } = d.bounds;
+  const n = d.count, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const e = min[0] + d.q[3 * i] / 65535 * (max[0] - min[0]);
+    const nn = min[1] + d.q[3 * i + 1] / 65535 * (max[1] - min[1]);
+    const u = min[2] + d.q[3 * i + 2] / 65535 * (max[2] - min[2]);
+    pos[3 * i] = e; pos[3 * i + 1] = u; pos[3 * i + 2] = -nn;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const cloud = new THREE.Points(g, cloudMat);
+  scene.add(cloud); objs.push(cloud);
+
+  // ground level: lower percentile of the trajectory height minus the body height
+  const zs = d.traj.p.map((p) => p[2]).sort((a, b) => a - b);
+  ground = zs[Math.floor(zs.length * 0.05)] - 0.5;
+  cloudMat.uniforms.zlo.value = ground - 1;
+  cloudMat.uniforms.zhi.value = ground + 9;
+  const cut = $("cut");
+  cut.min = ground + 1; cut.max = max[2]; cut.step = 0.1;
+  cut.value = Math.min(max[2], ground + 6);
+  onCut();
+
+  objs.refLine = d.map_path ? line(d.map_path, 0xff7a59, 0.75) : null;
+  objs.locAll = line(d.traj.p, 0x4fb3ff, 0.25);
+  travelled = line(d.traj.p, 0x8fd3ff, 1);
+  travelled.geometry.setDrawRange(0, 1);
+  const tg = new THREE.BufferGeometry().setFromPoints(d.traj.p.map(v3));
+  objs.trail = new THREE.Points(tg, new THREE.PointsMaterial({ color: 0x4fb3ff, size: 3.5, sizeAttenuation: false, depthTest: false, transparent: true }));
+  objs.trail.renderOrder = 3;
+  scene.add(objs.trail); objs.push(objs.trail);
+
+  if (d.fixes?.length) {
+    const fg = new THREE.BufferGeometry().setFromPoints(d.fixes.map((f) => v3(f.slice(1))));
+    const fixes = new THREE.Points(fg, new THREE.PointsMaterial({ color: 0x3ecf8e, size: 5, sizeAttenuation: false, depthTest: false, transparent: true }));
+    fixes.renderOrder = 2;
+    scene.add(fixes); objs.push(fixes); objs.fixes = fixes;
+  }
+
+  objs.cps = [];
+  for (const c of d.checkpoints) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshBasicMaterial({ color: errColor(c.err) }));
+    m.position.copy(v3(c.p));
+    scene.add(m); objs.push(m); objs.cps.push(m);
+    const el = document.createElement("div");
+    el.className = "lbl";
+    el.innerHTML = `${c.id} <b class="${errClass(c.err)}">${fmt(c.err, 2)} m</b>`;
+    el.onclick = () => jump(c);
+    $("labels").appendChild(el);
+    labels.push({ el, p: v3(c.p) });
+  }
+
+  rig = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.6, 18), new THREE.MeshBasicMaterial({ color: 0xffd166, depthTest: false }));
+  body.renderOrder = 4;
+  body.rotation.x = -Math.PI / 2;
+  rig.add(body);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.1, 40), new THREE.MeshBasicMaterial({ color: 0xffd166, side: THREE.DoubleSide, transparent: true, opacity: 0.8, depthTest: false }));
+  ring.renderOrder = 4;
+  ring.rotation.x = -Math.PI / 2;
+  rig.add(ring);
+  scene.add(rig); objs.push(rig);
+
+  // panels
+  const methods = Object.entries(d.summary);
+  const best = Math.min(...methods.map(([, v]) => v));
+  $("summary").innerHTML = `<tr><th>method</th><th>GNSS used</th><th>RMSE</th></tr>` + methods.map(([k, v]) =>
+    `<tr class="${v === best ? "best" : ""}"><td>${k}</td><td>${k === "map localization" ? "1 fix" : k.startsWith("LIO") ? "first 60 s" : "all fixes"}</td><td>${fmt(v)} m</td></tr>`).join("");
+  const names = Object.keys(d.checkpoints[0].compare);
+  const short = (s) => s.startsWith("GNSS") ? "fusion" : s.startsWith("LIO") ? "LIO" : s;
+  $("cps").innerHTML = `<tr><th>point</th><th>env</th><th>map loc.</th>${names.map((s) => `<th>${short(s)}</th>`).join("")}</tr>` +
+    d.checkpoints.map((c, i) => `<tr class="pick" data-i="${i}"><td>${c.id}</td><td class="muted">${c.env}</td><td class="${errClass(c.err)}">${fmt(c.err)}</td>${names.map((s) => `<td class="muted">${fmt(c.compare[s])}</td>`).join("")}</tr>`).join("");
+  for (const tr of $("cps").querySelectorAll("tr.pick")) tr.onclick = () => jump(d.checkpoints[+tr.dataset.i]);
+  $("cp-note").textContent = name === "cs1_on_cs2"
+    ? "MS0004 is off by 0.7 to 1.2 m for every method, including the dataset authors' FAST-LIO-SAM; the same mark in Construction 2 is 0.12 m. Probably the rig was not on the mark at that time (E-0007)."
+    : "";
+  const r = d.run;
+  $("runinfo").textContent = `${d.title}. ${r.matches_used} scan matches used, ${r.matches_rejected} rejected. ` +
+    `Start: heading found by search, ${r.init.offset_from_start_position_m} m from the first fix. ` +
+    `Python runtime ${r.runtime_s} s for ${d.duration_s} s of data.`;
+
+  const ti = $("time");
+  ti.max = d.duration_s;
+  drawInlier();
+  setTime(0);
+  overview();
+  applyToggles();
+  $("loading").style.display = "none";
+}
+
+function overview() {
+  const { min, max } = S.bounds;
+  const pts = S.traj.p;
+  const c = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+  controls.target.copy(v3([c[0], c[1], ground]));
+  camera.position.copy(v3([c[0] - 55, c[1] - 75, ground + 70]));
+  controls.update();
+}
+
+function topView() {
+  const pts = S.traj.p;
+  const c = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+  follow = false; $("follow").classList.remove("on");
+  controls.target.copy(v3([c[0], c[1], ground]));
+  camera.position.copy(v3([c[0], c[1] - 0.01, ground + 140]));
+  controls.update();
+}
+
+function index(time) {
+  const ts = S.traj.t;
+  let lo = 0, hi = ts.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ts[m] <= time) lo = m; else hi = m - 1; }
+  return lo;
+}
+
+function setTime(time) {
+  t = Math.max(0, Math.min(S.duration_s, time));
+  const i = index(t), p = S.traj.p[i];
+  const j = Math.min(i + 3, S.traj.p.length - 1), k = Math.max(i - 3, 0);
+  const dir = [S.traj.p[j][0] - S.traj.p[k][0], S.traj.p[j][1] - S.traj.p[k][1]];
+  rig.position.copy(v3(p));
+  if (Math.hypot(...dir) > 0.05) rig.rotation.y = Math.atan2(dir[0], dir[1]) + Math.PI;
+  travelled.geometry.setDrawRange(0, i + 1);
+  objs.trail.geometry.setDrawRange(0, i + 1);
+  $("time").value = t;
+  $("o-t").textContent = `${t.toFixed(0)} s`;
+  $("h-t").textContent = `${t.toFixed(1)} / ${S.duration_s.toFixed(0)} s`;
+  $("h-p").textContent = p.map((v) => v.toFixed(1)).join(", ");
+  const inl = S.traj.inl[i], acc = S.traj.acc[i];
+  $("h-m").innerHTML = inl == null ? `<span class="muted">start search</span>` : acc ? `<span class="ok">used</span>` : `<span class="warn">rejected, odometry only</span>`;
+  $("h-i").textContent = inl == null ? "–" : inl.toFixed(2);
+  let last = null;
+  if (S.fixes) for (const f of S.fixes) { if (f[0] <= t) last = f[0]; else break; }
+  const age = last == null ? null : t - last;
+  $("h-f").innerHTML = age == null ? "–" : age < 2 ? `<span class="ok">now</span>` : `<span class="warn">${age.toFixed(0)} s ago</span>`;
+  if (S.fixes && objs.fixes) objs.fixes.geometry.setDrawRange(0, S.fixes.filter((f) => f[0] <= t).length);
+  drawInlierCursor();
+  if (follow) {
+    const off = camera.position.clone().sub(controls.target);
+    controls.target.copy(rig.position);
+    camera.position.copy(rig.position.clone().add(off));
+  }
+}
+
+function jump(c) {
+  setTime(c.t);
+  controls.target.copy(v3(c.p));
+  const off = camera.position.clone().sub(controls.target).setLength(22);
+  off.y = Math.max(off.y, 12);
+  camera.position.copy(controls.target.clone().add(off));
+}
+
+// inlier ratio strip
+let stripImg = null;
+function drawInlier() {
+  const c = $("inlc"), dpr = Math.min(devicePixelRatio, 2);
+  c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
+  const ctx = c.getContext("2d"), W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  const top = 16 * dpr, pad = 4 * dpr, h = H - top - pad;
+  ctx.fillStyle = "#9aa3af"; ctx.font = `${10.5 * dpr}px system-ui`;
+  ctx.fillText("map match inlier ratio over time (blue: used, red: rejected; white: checkpoints). Click to jump.", 6 * dpr, 11 * dpr);
+  const { t: ts, inl, acc } = S.traj;
+  for (let i = 0; i < ts.length; i++) {
+    if (inl[i] == null) continue;
+    const x = ts[i] / S.duration_s * W;
+    ctx.fillStyle = acc[i] ? "#4fb3ff" : "#ff5c66";
+    const y = top + h * (1 - inl[i]);
+    ctx.fillRect(x, y, Math.max(1, dpr), top + h - y);
+  }
+  for (const cp of S.checkpoints) {
+    const x = cp.t / S.duration_s * W;
+    ctx.fillStyle = "#ffffff99"; ctx.fillRect(x, top, dpr, H - top);
+  }
+  stripImg = ctx.getImageData(0, 0, W, H);
+}
+function drawInlierCursor() {
+  const c = $("inlc"); if (!stripImg) return;
+  const ctx = c.getContext("2d");
+  ctx.putImageData(stripImg, 0, 0);
+  ctx.fillStyle = "#f5b13d";
+  ctx.fillRect(t / S.duration_s * c.width - 1, 0, 2 * Math.min(devicePixelRatio, 2), c.height);
+}
+$("inlc").addEventListener("pointerdown", (e) => {
+  const r = e.target.getBoundingClientRect();
+  setTime((e.clientX - r.left) / r.width * S.duration_s);
+});
+
+function onCut() {
+  const v = +$("cut").value;
+  cloudMat.uniforms.cut.value = v;
+  $("o-cut").textContent = `${(v - ground).toFixed(1)} m`;
+}
+$("cut").oninput = onCut;
+$("size").oninput = () => { cloudMat.uniforms.size.value = +$("size").value; $("o-size").textContent = (+$("size").value).toFixed(1); };
+$("time").oninput = () => setTime(+$("time").value);
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "❚❚ Pause" : "▶ Play"; if (playing && t >= S.duration_s) setTime(0); };
+const speeds = [5, 20, 60];
+$("speed").onclick = () => { speed = speeds[(speeds.indexOf(speed) + 1) % speeds.length]; $("speed").textContent = `×${speed}`; };
+$("follow").onclick = () => { follow = !follow; $("follow").classList.toggle("on", follow); if (follow) setTime(t); };
+$("top").onclick = () => topView();
+function applyToggles() {
+  if (objs.refLine) objs.refLine.visible = $("t-ref").checked;
+  objs.locAll.visible = travelled.visible = objs.trail.visible = $("t-loc").checked;
+  if (objs.fixes) objs.fixes.visible = $("t-fix").checked;
+  for (const m of objs.cps) m.visible = $("t-cp").checked;
+  for (const l of labels) l.el.style.display = $("t-cp").checked ? "" : "none";
+}
+for (const id of ["t-ref", "t-loc", "t-fix", "t-cp"]) $(id).onchange = applyToggles;
+for (const b of document.querySelectorAll("#tabs .tab")) b.onclick = () => {
+  for (const o of document.querySelectorAll("#tabs .tab")) o.setAttribute("aria-selected", o === b);
+  playing = false; $("play").textContent = "▶ Play";
+  show(b.dataset.scn);
+};
+
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  cloudMat.uniforms.scale.value = h * renderer.getPixelRatio();
+  if (S) { drawInlier(); drawInlierCursor(); }
+}
+addEventListener("resize", resize);
+
+const tmp = new THREE.Vector3();
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - prev) / 1000); prev = now;
+  if (S && playing) { setTime(t + dt * speed); if (t >= S.duration_s) { playing = false; $("play").textContent = "▶ Play"; } }
+  controls.update();
+  renderer.render(scene, camera);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  for (const l of labels) {
+    if (l.el.style.display === "none") continue;
+    tmp.copy(l.p).project(camera);
+    const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.05 && Math.abs(tmp.y) < 1.05 && camera.position.distanceTo(l.p) < 160;
+    l.el.style.visibility = vis ? "visible" : "hidden";
+    if (vis) { l.el.style.left = `${(tmp.x + 1) / 2 * w}px`; l.el.style.top = `${(1 - tmp.y) / 2 * h}px`; }
+  }
+  requestAnimationFrame(frame);
+}
+resize();
+show("cs2_on_cs1").catch((e) => { $("loading").textContent = `failed to load: ${e}`; });
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

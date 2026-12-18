@@ -102,3 +102,10 @@ mostly vertical). Every method shows it, including both FAST-LIO-SAM
 trajectories from the paper (0.73 and 0.97 m). The same mark in
 Construction 2 gives 0.12 m. The rig was most likely not on the mark at that
 timestamp in Construction 1.
+
+## Web Viewer
+
+`site/map.html` (on GitHub Pages) shows both runs in 3D with playback, match
+quality and per-checkpoint errors. Its data in `site/assets/map/` is written by
+`scripts/export_map_view.py` from the map, the localizer output and the
+`eval_checkpoints.py` results, with the map reduced to 25 cm voxels.
