@@ -3,7 +3,8 @@
 [![LocaBox Rig 3D: the Capture Rig model with exploded view, then a simulated drive with LiDAR, IMU and GNSS through an urban canyon and an underpass](site/assets/rig-3d.webp)](https://rsasaki0109.github.io/LocaBox/rig.html)
 
 **[▶ Rig 3D + sensor sim](https://rsasaki0109.github.io/LocaBox/rig.html)** ·
-**[▶ Timing Lab](https://rsasaki0109.github.io/LocaBox/)**
+**[▶ Timing Lab](https://rsasaki0109.github.io/LocaBox/)** ·
+**[▶ Map localization](https://rsasaki0109.github.io/LocaBox/map.html)**
 
 LocaBox is a localization + mapping appliance platform for real-world robotics.
 
@@ -42,6 +43,13 @@ no-hardware timing dry run in the browser: generate synthetic sensor streams,
 inject faults (LiDAR outage, IMU buffering, GNSS rate drift), replay them, and
 see the `audit_rosbag_timing.py` table update live. The Fault Hunt tab is a
 small game: find the misbehaving topic in a field bag.
+
+[LocaBox Map Localization](https://rsasaki0109.github.io/LocaBox/map.html) shows
+real data: a Livox Mid-360 run from the RTK-SLAM dataset, localized on a point
+cloud map built from an earlier run at the same construction site, with one
+GNSS fix at the start. Orbit the map, play the run back, see where map matches
+were rejected, and compare each surveyed checkpoint's error with GNSS + LIO
+fusion and LIO alone (E-0007, [docs/mapping.md](docs/mapping.md)).
 
 ![Timing Lab demo](site/assets/timing-lab.gif)
 
@@ -143,6 +151,7 @@ LocaBox/
     create_synthetic_rosbag2.py
     eval_checkpoints.py    absolute error against surveyed UTM checkpoints
     eval_trajectory.py     ATE / RPE / availability against a reference
+    export_map_view.py     map localization run -> data for site/map.html
     fuse_gnss_odom.py      causal GNSS + odometry fusion with fix gating
     geodesy.py             WGS84 ENU and UTM conversions
     localize_on_map.py     scan-to-map ICP localization on a prior map
