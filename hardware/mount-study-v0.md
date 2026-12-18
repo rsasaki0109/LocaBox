@@ -9,7 +9,7 @@ with measured part dimensions once the parts are on the bench.
 ## Method
 
 - Model: `site/js/rig/model.js` (same geometry as the
-  [Rig 3D page](https://rsasaki0109.github.io/LocaBox/rig.html)).
+  [Rig 3D page](https://rsasaki0109.github.io/LocaBox/)).
 - Check: `fovCheck()` casts rays from the LiDAR origin over the FOV on a
   1° grid, weights each ray by cos(elevation) so the band is measured by solid
   angle, and records which rig part each ray hits first.
@@ -22,7 +22,7 @@ with measured part dimensions once the parts are on the bench.
   puck.
 - Mount height for ground coverage: 1.0 m unless stated.
 
-To reproduce, open `rig.html` and change the Rig build controls. The FOV check
+To reproduce, open the Rig 3D page (`site/index.html`) and change the Rig build controls. The FOV check
 panel uses the same function.
 
 ## Results
